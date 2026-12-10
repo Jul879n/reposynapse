@@ -27,6 +27,16 @@ Sin `--out`, las consultas buscan el índice subiendo desde el directorio actual
 
 Cuatro herramientas: `search`, `outline`, `symbol`, `path`. Antes de responder reindexa si algún archivo cambió (revisa como mucho cada 20 s), en un proceso aparte para no retener memoria. Nunca indexa `$HOME` ni `/`; `REPOSYNAPSE_ROOT` fija la raíz.
 
+## Hook de contexto (responder en un turno)
+
+`reposynapse context "<pregunta>"` entrega el código relevante a una pregunta. Como hook `UserPromptSubmit` de Claude Code lo adjunta solo, en proyectos que ya tienen índice. En `~/.claude/settings.json`:
+
+```json
+{ "hooks": { "UserPromptSubmit": [ { "hooks": [ { "type": "command", "command": "reposynapse context --hook", "timeout": 5 } ] } ] } }
+```
+
+Medido contra Claude Code solo con sus herramientas (Sonnet, 12 preguntas × 2): −50 % tokens, −34 % tiempo, −40 % costo. La ventaja varía: en preguntas que no se usaron para ajustar el buscador va de −39 % a −6 % en tokens, y algunas respuestas traen menos detalle.
+
 ## Qué se indexa
 
 Se respetan `.gitignore`, `.graphifyignore` y `.reposynapseignore`. Por defecto se excluye el código de terceros (`vendor/*/`, `bower_components/`, `wp-admin/`, `wp-includes/`, `wp-content/plugins/*/`, temas `twenty*`, `*.min.js`, `*.bundle.js`) y los archivos de más de 1 MB. Para reactivar algo propio, una negación en `.reposynapseignore`:

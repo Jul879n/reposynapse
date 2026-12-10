@@ -3,6 +3,7 @@
 const clean = (t) => String(t ?? '').replace(/[\x00-\x1f\x7f]/g, '').slice(0, 256);
 const WIDTH = 100;
 const MAX_CONNECTIONS = 40;
+const MAX_PER_FILE = 8; // un archivo muy conectado no debe copar el presupuesto
 
 export const DEFAULT_BUDGET = 800;
 
@@ -30,7 +31,8 @@ function nodeBlock(nodes) {
     if (!n.isFile) groups.get(file).push(`${span(n) ? `${span(n)} ` : ''}${clean(n.label)}`);
   }
   const lines = [];
-  for (const [file, items] of groups) {
+  for (const [file, all] of groups) {
+    const items = all.length > MAX_PER_FILE ? [...all.slice(0, MAX_PER_FILE), `…+${all.length - MAX_PER_FILE}`] : all;
     lines.push(file);
     let line = '';
     for (const item of items) {

@@ -31,10 +31,12 @@ test('handshake, 4 herramientas, outline, symbol, search y errores de protocolo'
       callTool(4, 'symbol', { name: 'load' }),
       callTool(5, 'search', { q: 'UserRepo' }),
       { id: 6, method: 'nada' },
+      callTool(7, 'symbol', { name: 'load, typedParam' }),
       'esto no es json',
     ]);
     const by = new Map(out.map((m) => [m.id, m]));
-    assert.equal(out.length, 7);
+    assert.equal(out.length, 8);
+    assert.match(by.get(7).result.content[0].text, /service\.ts:L10-13[\s\S]*service\.ts:L19-21/);
     assert.equal(by.get(1).result.protocolVersion, '2025-06-18');
     assert.deepEqual(by.get(2).result.tools.map((t) => t.name), ['search', 'outline', 'symbol', 'path']);
     assert.match(by.get(3).result.content[0].text, /L5-17 Service/);

@@ -48,3 +48,10 @@ test('findProjectRoot nunca devuelve $HOME ni /', () => {
   assert.throws(() => findProjectRoot('/'), /sin raíz de proyecto/);
   assert.equal(findProjectRoot(path.join(root, 'src')), root);
 });
+
+test('sin llamadas directas muestra dónde se nombra (callbacks por texto)', async () => {
+  fs.writeFileSync(path.join(root, 'src/hooks.php'), "<?php\nfunction pintar_carrusel() {\n  return 1;\n}\nadd_action('init', 'pintar_carrusel');\n");
+  await build(root);
+  const r = await run('symbol', 'pintar_carrusel', '--refs');
+  assert.match(r.out, /usos:\n  src\/hooks\.php:L5 add_action\('init', 'pintar_carrusel'\);/);
+});

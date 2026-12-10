@@ -19,12 +19,17 @@ const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.met
 
 const str = { type: 'string' };
 const int = { type: 'integer' };
-const tool = (name, description, properties, required) => ({ name, description, inputSchema: { type: 'object', properties, required } });
+// alwaysLoad: son 4 esquemas chicos; diferirlos le cuesta a Claude Code un turno de ToolSearch en cada sesión.
+const tool = (name, description, properties, required) => ({
+  name, description, inputSchema: { type: 'object', properties, required }, _meta: { 'anthropic/alwaysLoad': true },
+});
+const MCP_BUDGET = 450;
+const INSTRUCTIONS = 'Para leer código TS/JS/Python/PHP usa estas herramientas antes que Grep o Read: symbol si ya sabes el nombre (pide todos los que necesites en una sola llamada: name="a,b,c"; la respuesta ya trae las líneas donde se usa o registra), search si no, outline para ver un archivo (marca los exportados y qué hace cada uno). Su salida ya trae el código y las líneas: no lo verifiques con Grep ni vuelvas a leerlo.';
 // Descripciones cortas: cada esquema cuesta tokens en cada turno.
 export const TOOLS = [
   tool('search', 'Busca código por nombre o concepto; devuelve símbolos por archivo con líneas y relaciones.', { q: str, budget: int }, ['q']),
   tool('outline', 'Símbolos de un archivo con rangos de línea, sin leerlo entero.', { file: str, depth: int }, ['file']),
-  tool('symbol', 'Código de una función, clase o método; refs agrega quién lo usa y qué usa.', { name: str, file: str, refs: { type: 'boolean' } }, ['name']),
+  tool('symbol', 'Código de funciones, clases o métodos (name admite varios separados por coma); incluye las líneas donde se usan; refs agrega sus conexiones.', { name: str, file: str, refs: { type: 'boolean' } }, ['name']),
   tool('path', 'Camino más corto entre dos símbolos.', { from: str, to: str }, ['from', 'to']),
 ];
 
@@ -93,7 +98,8 @@ async function call(name, args) {
       need(args, 'q');
       const db = await indexOf(baseRoot());
       const { query } = await import('./query.js');
-      return query(db, args.q, { budget: args.budget > 0 ? args.budget : undefined }).text;
+      // En MCP cada resultado queda en el contexto el resto de la sesión: presupuesto menor que en la CLI.
+      return query(db, args.q, { budget: args.budget > 0 ? args.budget : MCP_BUDGET }).text;
     }
     case 'path': {
       need(args, 'from', 'to');
@@ -104,15 +110,24 @@ async function call(name, args) {
     case 'outline': {
       need(args, 'file');
       const abs = path.isAbsolute(args.file) ? args.file : path.join(baseRoot(), args.file);
+      let index;
+      try {
+        const root = findProjectRoot(path.dirname(abs));
+        index = { root, db: await indexOf(root) };
+      } catch { /* sin proyecto o sin índice: se parsea el archivo */ }
       const { outline } = await import('./outline.js');
-      return (await outline(abs, { depth: args.depth > 0 ? args.depth : undefined, name: args.file })).text;
+      return (await outline(abs, { depth: args.depth > 0 ? args.depth : undefined, name: args.file, index })).text;
     }
     case 'symbol': {
       need(args, 'name');
       const root = args.file && path.isAbsolute(args.file) ? findProjectRoot(path.dirname(args.file)) : baseRoot();
       const db = await indexOf(root);
       const { symbol } = await import('./symbol.js');
-      return (await symbol(db, root, args.name, { file: args.file, refs: !!args.refs })).text;
+      const parts = [];
+      for (const name of args.name.split(',').map((n) => n.trim()).filter(Boolean).slice(0, 8)) {
+        parts.push((await symbol(db, root, name, { file: args.file, refs: !!args.refs, callers: true })).text);
+      }
+      return parts.join('\n\n');
     }
     default:
       throw new Error(`herramienta desconocida: ${name}`);
@@ -136,7 +151,7 @@ export function serve({ input = process.stdin, output = process.stdout } = {}) {
     if (id === undefined || !method) return; // notificaciones y respuestas no se contestan
     if (method === 'initialize') {
       const protocolVersion = PROTOCOLS.includes(params.protocolVersion) ? params.protocolVersion : PROTOCOLS[0];
-      return send({ id, result: { protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'reposynapse', version: VERSION } } });
+      return send({ id, result: { protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'reposynapse', version: VERSION }, instructions: INSTRUCTIONS } });
     }
     if (method === 'ping') return send({ id, result: {} });
     if (method === 'tools/list') return send({ id, result: { tools: TOOLS } });

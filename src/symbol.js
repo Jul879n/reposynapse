@@ -10,11 +10,37 @@ const MAX_BODY = 400;
 const HEAD = 60;
 const MAX_MATCHES = 8;
 
+const MAX_USAGES = 8;
+const MAX_SCANNED = 3000;
+const COMMENT = /^\s*(\*|\/\/|\/\*|#)/;
+
 const bare = (label) => String(label).replace(/^\./, '').replace(/\(\)$/, '');
 const lineOf = (a) => Number(a.source_location.slice(1));
 
+/** Líneas que nombran al símbolo fuera de su definición, con su código: llamadas, también las de handlers anónimos, y
+ *  callbacks por texto que el grafo no ve. Primero las del mismo archivo. */
+function usages(db, root, def) {
+  const name = bare(def.label);
+  if (name.length < 4) return [];
+  const word = new RegExp(`(?<![\\w$])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w$])`);
+  const out = [];
+  const files = db.db.prepare("SELECT DISTINCT file FROM nodes WHERE file <> '' ORDER BY file <> ? LIMIT ?").all(def.file, MAX_SCANNED);
+  for (const { file } of files) {
+    let src;
+    try { src = fs.readFileSync(path.join(root, file), 'utf8'); } catch { continue; }
+    if (!src.includes(name)) continue;
+    const lines = src.split('\n');
+    for (let i = 0; i < lines.length && out.length < MAX_USAGES; i++) {
+      const inside = file === def.file && i + 1 >= def.line && i + 1 <= def.end_line;
+      if (!inside && !COMMENT.test(lines[i]) && word.test(lines[i])) out.push(`  ${file}:L${i + 1} ${lines[i].trim().slice(0, 100)}`);
+    }
+    if (out.length >= MAX_USAGES) break;
+  }
+  return out;
+}
+
 /** symbol(db, root, name, {file, refs}) -> {found, matches, file?, line?, end_line?, code?, text} */
-export async function symbol(db, root, name, { file, refs = false } = {}) {
+export async function symbol(db, root, name, { file, refs = false, callers = false } = {}) {
   const defined = (id) => {
     const a = db.node(id);
     return a.end_line !== undefined && !isFileNodeLabel(String(a.label), String(a.source_file));
@@ -76,9 +102,15 @@ export async function symbol(db, root, name, { file, refs = false } = {}) {
     const base = Math.min(...children.map((s) => s.level));
     text.push('…', ...children.map((s) => symbolLine(s, s.level - base)), `(cuerpo de ${size} líneas; usa Read offset=${m.line} limit=${size})`);
   }
-  if (refs) {
-    const conns = connectionsOf(db, ids[0]).map((c) => ({ ...c, node: { ...db.node(c.id), label: c.label } }));
-    text.push('---', ...formatConnections(conns));
+  if (refs || callers) {
+    // `usos` ahorra el viaje siguiente de "¿quién lo usa / dónde se registra?".
+    const found = usages(db, root, m);
+    if (refs) {
+      // Con `usos` a la vista, las conexiones entrantes serían repetirlos con menos detalle.
+      const conns = connectionsOf(db, ids[0]).filter((c) => c.relation !== 'contains' && !(found.length && c.direction === 'in'));
+      if (conns.length) text.push('---', ...formatConnections(conns.map((c) => ({ ...c, node: { ...db.node(c.id), label: c.label } }))));
+    }
+    if (found.length) text.push('usos:', ...found);
   }
   return { found: true, matches: [m], file: m.file, line: m.line, end_line: m.end_line, code, text: text.join('\n') };
 }

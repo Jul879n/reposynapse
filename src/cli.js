@@ -21,6 +21,7 @@ const USAGE = `uso: reposynapse <comando> [opciones]
   explain <X> [--out DIR] [--json]
   report [--out DIR] [--write] [--json]
   html [--out DIR] [--max-nodes N] [--open] [--json]
+  context "<pregunta>" [--hook]   código relevante para una pregunta; --hook lo usa como hook UserPromptSubmit de Claude Code
   mcp                      servidor MCP por stdio (search, outline, symbol, path)
 --out es el directorio de salida (por defecto <root>/.reposynapse), con index.db y la caché.
 outline muestra los símbolos de un archivo con sus líneas; symbol imprime solo el código de uno (--refs: quién lo usa y qué usa).
@@ -34,7 +35,7 @@ build agrega el directorio de salida al .gitignore del proyecto (si está en un 
 Códigos de salida: 0 ok · 1 sin resultado · 2 uso · 3 build en curso · 4 sin índice · 5 no escribió · 6 interno · 7 proyecto grande.`;
 
 const VALUE_FLAGS = new Set(['--out', '--budget', '--depth', '--max-files', '--max-nodes', '--workers', '--file']);
-const BOOL_FLAGS = new Set(['--force', '--check', '--json', '--dfs', '--write', '--no-gitignore', '--include-vendor', '--graph-json', '--refs', '--open', '--help', '-h']);
+const BOOL_FLAGS = new Set(['--force', '--check', '--json', '--dfs', '--write', '--no-gitignore', '--include-vendor', '--graph-json', '--refs', '--hook', '--open', '--help', '-h']);
 
 function parseArgs(argv) {
   const flags = {};
@@ -193,6 +194,33 @@ export async function main(argv, io = {}) {
         } finally {
           release();
           if (tmp) fs.rmSync(tmp, { recursive: true, force: true });
+        }
+      }
+      case 'context': {
+        const hook = !!flags.hook;
+        try {
+          let prompt = args.join(' ');
+          let from = cwd;
+          if (hook) {
+            const input = JSON.parse(fs.readFileSync(0, 'utf8'));
+            prompt = String(input.prompt ?? '');
+            from = input.cwd ?? cwd;
+            if (prompt.startsWith('/')) return EXIT.OK;
+          } else if (!prompt) return fail(EXIT.USAGE, 'context necesita una pregunta');
+          const [{ context }, { openIndex }, { findProjectRoot }] = await Promise.all([import('./context.js'), import('./index-db.js'), import('./root.js')]);
+          const root = findProjectRoot(from);
+          const db = openIndex(flags.out ? path.resolve(cwd, flags.out) : path.join(root, DEFAULT_OUT_DIR));
+          const text = await context(db, root, prompt);
+          db.close();
+          if (!hook) {
+            emit({ command: 'context', text }, text || 'sin contexto relevante');
+            return text ? EXIT.OK : EXIT.NOT_FOUND;
+          }
+          if (text) out(`Código del proyecto relevante a la pregunta (reposynapse, leído ahora del disco). Si alcanza para responder, responde sin usar herramientas; si falta algo, búscalo.\n\n${text}\n`);
+          return EXIT.OK;
+        } catch (e) {
+          if (hook) return EXIT.OK; // un hook nunca debe estorbar: sin índice o con error no adjunta nada
+          throw e;
         }
       }
       case 'html': {
