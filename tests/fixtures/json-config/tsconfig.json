@@ -1,0 +1,2 @@
+// comentario inicial: Graphify lo trata como JSON de datos y lo omite
+{ "compilerOptions": { "strict": true } }

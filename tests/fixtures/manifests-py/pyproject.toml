@@ -1,0 +1,20 @@
+# Paquete raiz (PEP 621)
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "acme-core"
+version = "1.2.0"
+description = "Nucleo # no es comentario"
+dependencies = [
+  "requests>=2.0",
+  "pkg[extra]==1.0; python_version<'3.9'",
+  'acme-utils (>=0.1)',
+  "numpy",
+  "requests<3",   # duplicado
+  "acme-core",    # autorreferencia
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]

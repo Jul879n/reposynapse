@@ -1,0 +1,11 @@
+{
+  "name": "demo",
+  "version": "1.0.0",
+  "scripts": { "build": "tsc", "test:unit": "node --test" },
+  "dependencies": { "left-pad": "^1.0.0", "@scope/util": "2.0.0" },
+  "devDependencies": { "typescript": "^5.0.0" },
+  "extends": "./base.json",
+  "//": "comentario",
+  "": 1,
+  "deep": { "a": { "b": { "c": { "d": { "e": { "f": { "g": "tooDeep" } } } } } } }
+}

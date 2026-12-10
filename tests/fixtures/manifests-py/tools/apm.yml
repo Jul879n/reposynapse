@@ -1,0 +1,9 @@
+name: acme-agent
+version: 0.1.0
+dependencies:
+  - acme-core
+  - "acme-utils"
+  - other/pack: ignored
+  - external-skill
+scripts:
+  - not-a-dep

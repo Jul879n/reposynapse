@@ -1,0 +1,13 @@
+reposynapse
+Contiene lógica portada de Graphify (paquete graphifyy 0.9.29, Apache License 2.0)
+y código de reposynapse 1.10.0 (MIT).
+Los archivos portados conservan los avisos de licencia de su origen.
+
+Código de terceros incluido en vendor/ (sin dependencias de npm):
+- vendor/web-tree-sitter/ (tree-sitter.js, tree-sitter.wasm.br): web-tree-sitter 0.25.10, MIT,
+  Copyright (c) 2018-2024 Max Brunsfeld. Licencia en vendor/web-tree-sitter/LICENSE.
+  El runtime wasm se distribuye comprimido con Brotli; el .js es el original sin el comentario sourceMappingURL.
+- vendor/ignore/ (index.cjs): ignore 7.0.12, MIT, Copyright (c) 2013 Kael Zhang y colaboradores.
+  Licencia en vendor/ignore/LICENSE. Es el index.js original, sin cambios.
+Las gramáticas en grammars/*.wasm.br son los .wasm de tree-sitter-{javascript,typescript,tsx,python,php}
+recomprimidos con Brotli (calidad 11) sin otro cambio.

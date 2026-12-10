@@ -1,0 +1,62 @@
+{
+  "directed": false,
+  "multigraph": false,
+  "graph": {},
+  "nodes": [
+    {
+      "label": "com.acme:app",
+      "file_type": "code",
+      "type": "package",
+      "ecosystem": "maven",
+      "source_file": "app/pom.xml",
+      "source_location": "L1",
+      "_origin": "ast",
+      "id": "pkg_com_acme_app",
+      "community": 0,
+      "community_name": "com.acme:app",
+      "norm_label": "com.acme:app"
+    },
+    {
+      "label": "core",
+      "file_type": "code",
+      "type": "package",
+      "ecosystem": "maven",
+      "source_file": "core/pom.xml",
+      "source_location": "L1",
+      "_origin": "ast",
+      "id": "pkg_core",
+      "community": 1,
+      "community_name": "core",
+      "norm_label": "core"
+    },
+    {
+      "label": "com.acme:parent",
+      "file_type": "code",
+      "type": "package",
+      "ecosystem": "maven",
+      "source_file": "pom.xml",
+      "source_location": "L1",
+      "version": "1.0.0",
+      "_origin": "ast",
+      "id": "pkg_com_acme_parent",
+      "community": 0,
+      "community_name": "com.acme:app",
+      "norm_label": "com.acme:parent"
+    }
+  ],
+  "links": [
+    {
+      "relation": "depends_on",
+      "context": "dependency",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "app/pom.xml",
+      "source_location": "L1",
+      "weight": 1.0,
+      "_origin": "ast",
+      "source": "pkg_com_acme_app",
+      "target": "pkg_com_acme_parent"
+    }
+  ],
+  "hyperedges": []
+}

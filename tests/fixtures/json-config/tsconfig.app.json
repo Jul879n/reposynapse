@@ -1,0 +1,7 @@
+{
+  /* comentario de bloque */
+  "extends": "./base.json",
+  "compilerOptions": {
+    "paths": { "@/*": ["src/*",], },
+  },
+}

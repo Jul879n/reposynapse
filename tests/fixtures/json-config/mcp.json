@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "fs": { "command": " npx ", "args": ["-y", "@modelcontextprotocol/server-filesystem@1.2.3", "/data"], "env": { "API_KEY": "no-leer", "": "x" } },
+    "fetch": { "command": "uvx", "args": ["--flag", "mcp-server-fetch"] },
+    "": { "command": "vacio" },
+    "roto": "no-es-objeto"
+  }
+}

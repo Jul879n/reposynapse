@@ -1,0 +1,13 @@
+[tool.poetry]
+name = "acme-utils"
+version = "0.3.1"
+
+[tool.poetry.dependencies]
+python = "^3.9"
+requests = { version = "^2.28", extras = ["socks"] }
+acme-core = {path = "../..", develop = true}
+"quoted-dep" = "*"
+pandas.version = "^2"
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^7"

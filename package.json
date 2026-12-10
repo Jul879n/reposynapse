@@ -1,0 +1,36 @@
+{
+  "name": "reposynapse",
+  "version": "2.0.0",
+  "description": "Grafo de código sin IA (tree-sitter wasm) + MCP liviano para leer código con pocos tokens",
+  "type": "module",
+  "bin": {
+    "reposynapse": "bin/reposynapse.js"
+  },
+  "files": [
+    "src",
+    "vendor",
+    "grammars",
+    "bin",
+    "NOTICE",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Jul879n/reposynapse.git"
+  },
+  "keywords": [
+    "mcp",
+    "code-graph",
+    "tree-sitter",
+    "tokens",
+    "claude-code"
+  ]
+}
