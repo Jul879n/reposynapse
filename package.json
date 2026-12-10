@@ -1,6 +1,6 @@
 {
   "name": "reposynapse",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "description": "Grafo de código sin IA (tree-sitter wasm) + MCP liviano para leer código con pocos tokens",
   "type": "module",
   "bin": {
