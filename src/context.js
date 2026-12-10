@@ -131,6 +131,19 @@ const bodyOf = (d, max, room) => {
   return small.length <= room ? small : `${small.slice(0, room - 40)}\n… (sigue hasta L${d.end_line})`;
 };
 
+const wordsOf = (d) => plain(`${d.label} ${path.basename(d.file).replace(/\.\w+$/, '')}`.replace(/([a-z0-9])([A-Z])/g, '$1 $2'))
+  .split(/[^a-z0-9]+/).filter(Boolean);
+
+/** Hay coincidencia clara si alguno de los mejores candidatos lleva en su nombre (o el de su archivo) dos términos
+ *  distintos de la pregunta, como palabras. Coincidencias sueltas en el cuerpo aparecen con cualquier mensaje. */
+function isClear(found, terms) {
+  const words = found.map(wordsOf);
+  const names = (alts, w) => alts.some((a) => a.length > 2 && w.some((x) => x.startsWith(a)));
+  // En un proyecto grande, un término que está en muchos nombres (el del proyecto) no dice nada.
+  const useful = terms.filter((alts) => words.length < 20 || words.filter((w) => names(alts, w)).length < words.length * 0.3);
+  return words.slice(0, 8).some((w) => useful.filter((alts) => names(alts, w)).length >= 2);
+}
+
 /** context(db, root, prompt) -> texto con el código relevante, o '' si no hay nada claro que adjuntar. */
 export async function context(db, root, prompt) {
   if (!prompt || prompt.length > MAX_PROMPT) return '';
@@ -156,6 +169,7 @@ export async function context(db, root, prompt) {
     const named = plain(prompt).match(/\b(javascript|typescript|js|php|python)\b/)?.[1];
     const lang = LANGS[named];
     const { found, idf } = rank(db, root, terms, lang, prompt);
+    if (!isClear(found, terms)) return '';
     const taken = [];
     const rest = [];
     // El candidato cuyo nombre más repite la pregunta va primero: es el que recibe el espacio completo.

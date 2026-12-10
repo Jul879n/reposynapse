@@ -67,3 +67,19 @@ test('pregunta en español encuentra código con nombres en inglés y prefiere e
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('un mensaje que solo comparte alguna palabra con el código no adjunta nada', async () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rsg-context-')));
+  try {
+    fs.writeFileSync(path.join(root, 'package.json'), '{}');
+    fs.writeFileSync(path.join(root, 'search.js'), 'export function liveSearchRango(nombre, texto) {\n  const coincidencia = nombre === texto ? 0 : 1; // solo cuando sea clara\n  return coincidencia;\n}\n\nexport function avisoRegistro() {\n  return "El registro es obligatorio para usar el sitio";\n}\n');
+    await build(root);
+    const db = openIndex(path.join(root, '.reposynapse'));
+    assert.equal(await context(db, root, 'sí, corrígelo para que solo adjunte cuando sea clara la coincidencia'), '');
+    assert.equal(await context(db, root, 'el uso es obligatorio o claude escoge cuando usar?'), '');
+    assert.match(await context(db, root, '¿cómo calcula el rango la búsqueda en vivo (live search)?'), /liveSearchRango/);
+    db.close();
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
