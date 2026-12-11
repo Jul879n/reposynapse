@@ -37,6 +37,13 @@ Cuatro herramientas: `search`, `outline`, `symbol`, `path`. Antes de responder r
 
 Medido contra Claude Code solo con sus herramientas (Sonnet, 12 preguntas × 2): −50 % tokens, −34 % tiempo, −40 % costo. La ventaja varía: en preguntas que no se usaron para ajustar el buscador va de −39 % a −6 % en tokens, y algunas respuestas traen menos detalle.
 
+Seguridad y ahorro:
+
+- Lo que parece una clave escrita en el código se oculta antes de entregarlo.
+- `REPOSYNAPSE_HOOK_DIRS="$HOME/dev:$HOME/Documents"` limita el hook a proyectos dentro de esas carpetas.
+- No repite código ya adjuntado en la conversación. Registra el mismo comando también como hook `PreCompact`, para que lo vuelva a enviar tras compactar.
+- Las herramientas MCP solo leen archivos del proyecto donde se abrió la sesión.
+
 ## Qué se indexa
 
 Se respetan `.gitignore`, `.graphifyignore` y `.reposynapseignore`. Por defecto se excluye el código de terceros (`vendor/*/`, `bower_components/`, `wp-admin/`, `wp-includes/`, `wp-content/plugins/*/`, temas `twenty*`, `*.min.js`, `*.bundle.js`) y los archivos de más de 1 MB. Para reactivar algo propio, una negación en `.reposynapseignore`:

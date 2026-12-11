@@ -201,17 +201,30 @@ export async function main(argv, io = {}) {
         try {
           let prompt = args.join(' ');
           let from = cwd;
+          let input = {};
           if (hook) {
-            const input = JSON.parse(fs.readFileSync(0, 'utf8'));
+            input = JSON.parse(fs.readFileSync(0, 'utf8'));
             prompt = String(input.prompt ?? '');
             from = input.cwd ?? cwd;
             if (prompt.startsWith('/')) return EXIT.OK;
           } else if (!prompt) return fail(EXIT.USAGE, 'context necesita una pregunta');
           const [{ context }, { openIndex }, { findProjectRoot }] = await Promise.all([import('./context.js'), import('./index-db.js'), import('./root.js')]);
           const root = findProjectRoot(from);
-          const db = openIndex(flags.out ? path.resolve(cwd, flags.out) : path.join(root, DEFAULT_OUT_DIR));
-          const text = await context(db, root, prompt);
+          const outDir = flags.out ? path.resolve(cwd, flags.out) : path.join(root, DEFAULT_OUT_DIR);
+          let memory;
+          if (hook) {
+            const { allowedRoot, sessionMemory } = await import('./hook.js');
+            if (!allowedRoot(root)) return EXIT.OK;
+            memory = sessionMemory(outDir, input.session_id);
+            if (input.hook_event_name === 'PreCompact') {
+              memory.forget(); // la compactación borra del contexto lo ya adjuntado
+              return EXIT.OK;
+            }
+          }
+          const db = openIndex(outDir);
+          const text = await context(db, root, prompt, { seen: memory?.seen });
           db.close();
+          memory?.save();
           if (!hook) {
             emit({ command: 'context', text }, text || 'sin contexto relevante');
             return text ? EXIT.OK : EXIT.NOT_FOUND;

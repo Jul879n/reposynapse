@@ -1,14 +1,16 @@
 // context: el código relevante para una pregunta en lenguaje natural, listo para adjuntarlo al prompt (hook
 // UserPromptSubmit de Claude Code). Con eso el modelo responde en un turno, sin viajes de búsqueda y lectura.
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { outline, docAbove } from './outline.js';
 import { symbol } from './symbol.js';
+import { redact } from './redact.js';
 
 // Sobre ~10 000 caracteres Claude Code guarda la salida del hook en un archivo y el modelo gasta un turno en leerlo.
 const MAX_CHARS = 9500;
 const MAX_PROMPT = 2000; // un prompt más largo ya trae su propio material
-const MAX_BODY_LINES = 90;
+const MAX_BODY_LINES = 40; // candidatos secundarios: basta el comienzo, el resto se pide con symbol
 const MAX_FULL_LINES = 280; // el mejor candidato, y los que la pregunta casi nombra, se entregan enteros si caben
 // Un lenguaje nombrado en la pregunta no es un término a buscar: es dónde buscar.
 const LANGS = { javascript: /\.(jsx?|mjs|cjs|tsx?)$/, typescript: /\.tsx?$/, js: /\.(jsx?|mjs|cjs)$/, php: /\.php$/, python: /\.py$/ };
@@ -144,13 +146,17 @@ function isClear(found, terms) {
   return words.slice(0, 8).some((w) => useful.filter((alts) => names(alts, w)).length >= 2);
 }
 
-/** context(db, root, prompt) -> texto con el código relevante, o '' si no hay nada claro que adjuntar. */
-export async function context(db, root, prompt) {
+/** context(db, root, prompt, {seen}) -> texto con el código relevante, o '' si no hay nada claro que adjuntar.
+ *  `seen` (Set) recuerda lo ya entregado en la conversación: se menciona en una línea en vez de repetirlo. */
+export async function context(db, root, prompt, { seen } = {}) {
   if (!prompt || prompt.length > MAX_PROMPT) return '';
   const parts = [];
   let size = 0;
-  const add = (text, { force = false } = {}) => {
+  const add = (block, { force = false } = {}) => {
+    const hash = crypto.createHash('sha1').update(block).digest('base64');
+    const text = seen?.has(hash) ? `(ya adjuntado antes en esta conversación: ${block.split('\n')[0]})` : block;
     if (!force && size + text.length > MAX_CHARS) return false;
+    seen?.add(hash);
     parts.push(text);
     size += text.length + 2;
     return true;
@@ -185,6 +191,6 @@ export async function context(db, root, prompt) {
     if (lines.length) add(`líneas relacionadas:\n${lines.join('\n')}`, { force: true });
     if (rest.length) add(`otros candidatos:\n${rest.join('\n')}`);
   }
-  const text = parts.join('\n\n');
+  const text = redact(parts.join('\n\n'));
   return text.length > MAX_CHARS ? `${text.slice(0, MAX_CHARS - 12)}\n… (cortado)` : text;
 }

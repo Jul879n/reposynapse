@@ -92,6 +92,20 @@ const need = (args, ...names) => {
 };
 const baseRoot = () => findProjectRoot(process.cwd());
 
+/** Ruta absoluta de `file`, solo si queda dentro del proyecto de la sesión y fuera de carpetas ocultas. */
+function insideSession(file) {
+  const real = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
+  let base;
+  try { base = baseRoot(); } catch { base = process.cwd(); }
+  base = real(base);
+  const abs = real(path.resolve(base, file));
+  const rel = path.relative(base, abs);
+  if (path.isAbsolute(rel) || rel.split(path.sep).some((part) => part.startsWith('.'))) {
+    throw new Error(`ruta fuera del proyecto de la sesión (${base}): ${file}`);
+  }
+  return abs;
+}
+
 async function call(name, args) {
   switch (name) {
     case 'search': {
@@ -109,7 +123,7 @@ async function call(name, args) {
     }
     case 'outline': {
       need(args, 'file');
-      const abs = path.isAbsolute(args.file) ? args.file : path.join(baseRoot(), args.file);
+      const abs = insideSession(args.file);
       let index;
       try {
         const root = findProjectRoot(path.dirname(abs));
@@ -120,7 +134,7 @@ async function call(name, args) {
     }
     case 'symbol': {
       need(args, 'name');
-      const root = args.file && path.isAbsolute(args.file) ? findProjectRoot(path.dirname(args.file)) : baseRoot();
+      const root = args.file && path.isAbsolute(args.file) ? findProjectRoot(path.dirname(insideSession(args.file))) : baseRoot();
       const db = await indexOf(root);
       const { symbol } = await import('./symbol.js');
       const parts = [];

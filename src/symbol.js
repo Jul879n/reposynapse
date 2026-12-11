@@ -5,6 +5,7 @@ import { findNodes, scoreNodes, queryTerms, connectionsOf } from './query.js';
 import { isFileNodeLabel } from './build.js';
 import { formatConnections } from './format.js';
 import { fileSymbols, symbolLine } from './outline.js';
+import { redact } from './redact.js';
 
 const MAX_BODY = 400;
 const HEAD = 60;
@@ -112,5 +113,6 @@ export async function symbol(db, root, name, { file, refs = false, callers = fal
     }
     if (found.length) text.push('usos:', ...found);
   }
-  return { found: true, matches: [m], file: m.file, line: m.line, end_line: m.end_line, code, text: text.join('\n') };
+  const result = { found: true, matches: [m], file: m.file, line: m.line, end_line: m.end_line, code, text: text.join('\n') };
+  return { ...result, code: redact(result.code), text: redact(result.text) };
 }
