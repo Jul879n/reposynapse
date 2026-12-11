@@ -110,10 +110,13 @@ async function call(name, args) {
   switch (name) {
     case 'search': {
       need(args, 'q');
-      const db = await indexOf(baseRoot());
-      const { query } = await import('./query.js');
+      const root = baseRoot();
+      const db = await indexOf(root);
+      const [{ query }, { bestMatches }, { tdeClient }] = await Promise.all([import('./query.js'), import('./context.js'), import('./semantic.js')]);
+      const best = await bestMatches(db, root, args.q, { tde: tdeClient(), outDir: path.join(root, DEFAULT_OUT_DIR) });
       // En MCP cada resultado queda en el contexto el resto de la sesión: presupuesto menor que en la CLI.
-      return query(db, args.q, { budget: args.budget > 0 ? args.budget : MCP_BUDGET }).text;
+      const { text } = query(db, args.q, { budget: args.budget > 0 ? args.budget : MCP_BUDGET });
+      return best ? `${best}\n\n${text}` : text;
     }
     case 'path': {
       need(args, 'from', 'to');

@@ -1,0 +1,25 @@
+{"q": "¿Cómo se decide si una petición fallida merece un reintento?", "set": "new", "expect": [{"file": "source/core/Ky.ts", "symbol": "#calculateRetryDelay"}]}
+{"q": "How is exponential backoff randomized and capped between attempts?", "set": "new", "expect": [{"file": "source/core/Ky.ts", "symbol": "#calculateDelay"}]}
+{"q": "¿Se respeta la espera que pide el servidor cuando responde que hay demasiadas peticiones? ¿Qué cabeceras mira?", "set": "new", "expect": [{"file": "source/core/retry-timing.ts", "symbol": "getRetryTimingHeader"}, {"file": "source/core/retry-timing.ts", "symbol": "calculateRetryTimingDelay"}]}
+{"q": "¿Qué pasa si paso solo un número en la opción de reintentos, y cómo se validan los valores?", "set": "new", "expect": [{"file": "source/utils/normalize.ts", "symbol": "normalizeRetryOptions"}]}
+{"q": "How is a request aborted when it takes too long?", "set": "new", "expect": [{"file": "source/utils/timeout.ts", "symbol": "timeout"}]}
+{"q": "¿Se puede cancelar la pausa entre un intento y el siguiente?", "set": "new", "expect": [{"file": "source/utils/delay.ts", "symbol": "delay"}]}
+{"q": "¿Cómo distingue un fallo de conexión real de un TypeError cualquiera en distintos navegadores?", "set": "new", "expect": [{"file": "source/utils/is-network-error.ts", "symbol": "isRawNetworkError"}]}
+{"q": "How do I override inherited hooks instead of appending to them when extending an instance?", "set": "new", "expect": [{"file": "source/utils/merge.ts", "symbol": "replaceOption"}]}
+{"q": "¿Cómo puedo borrar una cabecera que viene heredada de la configuración base?", "set": "new", "expect": [{"file": "source/utils/merge.ts", "symbol": "mergeHeaders"}, {"file": "source/utils/merge.ts", "symbol": "mergeHeaderContainers"}]}
+{"q": "Where do the shortcut methods like get and post get attached, along with extend and create?", "set": "new", "expect": [{"file": "source/index.ts", "symbol": "createInstance"}]}
+{"q": "¿Cómo se informa el porcentaje de avance de una descarga?", "set": "new", "expect": [{"file": "source/utils/body.ts", "symbol": "withProgress"}, {"file": "source/utils/body.ts", "symbol": "streamResponse"}]}
+{"q": "How is the upload size estimated for a form with files, before sending it?", "set": "new", "expect": [{"file": "source/utils/body.ts", "symbol": "getBodySize"}]}
+{"q": "¿Hay forma de cortar una respuesta que pesa más de cierto límite?", "set": "new", "expect": [{"file": "source/utils/body.ts", "symbol": "limitResponseSize"}, {"file": "source/errors/ResponseSizeError.ts", "symbol": "ResponseSizeError"}]}
+{"q": "¿Cómo se une la URL base o el prefijo con la ruta que le paso?", "set": "new", "expect": [{"file": "source/core/Ky.ts", "symbol": "resolveInput"}]}
+{"q": "What happens to a query parameter whose value is undefined?", "set": "new", "expect": [{"file": "source/core/Ky.ts", "symbol": "applySearchParameters"}]}
+{"q": "¿Cómo se valida el JSON recibido contra un esquema?", "set": "new", "expect": [{"file": "source/core/Ky.ts", "symbol": "validateJsonWithSchema"}]}
+{"q": "How can a callback modify or replace the response, or force another attempt, after it arrives?", "set": "new", "expect": [{"file": "source/core/Ky.ts", "symbol": "#runAfterResponseHooks"}]}
+{"q": "¿Dónde puedo transformar el error antes de que llegue a mi catch, y cómo se aplica eso?", "set": "new", "expect": [{"file": "source/core/Ky.ts", "symbol": "#throwProcessedError"}]}
+{"q": "When an HTTP error is thrown, how is the body of the failed response read without hanging forever?", "set": "new", "expect": [{"file": "source/core/Ky.ts", "symbol": "#getResponseData"}, {"file": "source/core/Ky.ts", "symbol": "readResponseText"}]}
+{"q": "¿Las opciones que la librería no conoce, como las propias de Next.js, llegan igual a fetch?", "set": "new", "expect": [{"file": "source/utils/options.ts", "symbol": "findUnknownOptions"}]}
+{"q": "What does isHTTPError check, and why not just use instanceof?", "set": "new", "expect": [{"file": "source/utils/type-guards.ts", "symbol": "isHTTPError"}, {"file": "source/utils/type-guards.ts", "symbol": "isErrorType"}]}
+{"q": "¿Qué información trae la excepción que se lanza cuando el servidor responde 4xx o 5xx?", "set": "new", "expect": [{"file": "source/errors/HTTPError.ts", "symbol": "HTTPError"}]}
+{"q": "genial, gracias por la respuesta", "set": "new", "expect": []}
+{"q": "ok retry that last commit and push it", "set": "new", "expect": []}
+{"q": "sin timeout, tómate el tiempo que necesites", "set": "new", "expect": []}

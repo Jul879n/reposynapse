@@ -1,0 +1,25 @@
+{"q": "¿Cómo se combinan los ajustes definidos en la sesión con los que paso en una petición concreta?", "set": "new", "expect": [{"file": "src/requests/sessions.py", "symbol": "merge_setting"}, {"file": "src/requests/sessions.py", "symbol": "prepare_request"}]}
+{"q": "Is my password header leaked if the server redirects me to a different domain?", "set": "new", "expect": [{"file": "src/requests/sessions.py", "symbol": "should_strip_auth"}, {"file": "src/requests/sessions.py", "symbol": "rebuild_auth"}]}
+{"q": "¿Por qué un POST se convierte en GET después de una redirección?", "set": "new", "expect": [{"file": "src/requests/sessions.py", "symbol": "rebuild_method"}]}
+{"q": "Where is the loop that follows 3xx responses and gives up after too many hops?", "set": "new", "expect": [{"file": "src/requests/sessions.py", "symbol": "resolve_redirects"}]}
+{"q": "¿De dónde salen las variables de entorno con el bundle de certificados y el proxy?", "set": "new", "expect": [{"file": "src/requests/sessions.py", "symbol": "merge_environment_settings"}]}
+{"q": "¿Cómo hago que cierto prefijo de URL use un transporte propio?", "set": "new", "expect": [{"file": "src/requests/sessions.py", "symbol": "mount"}, {"file": "src/requests/sessions.py", "symbol": "get_adapter"}]}
+{"q": "¿Dónde se traducen los errores de urllib3 a las excepciones de la librería, como timeout o fallo SSL?", "set": "new", "expect": [{"file": "src/requests/adapters.py", "symbol": "send"}]}
+{"q": "How is the connection pool created and sized?", "set": "new", "expect": [{"file": "src/requests/adapters.py", "symbol": "init_poolmanager"}]}
+{"q": "¿Cómo se configura la verificación del certificado del servidor cuando paso una ruta a un CA propio?", "set": "new", "expect": [{"file": "src/requests/adapters.py", "symbol": "cert_verify"}, {"file": "src/requests/adapters.py", "symbol": "build_connection_pool_key_attributes"}]}
+{"q": "How is a multipart upload body assembled when I attach files?", "set": "new", "expect": [{"file": "src/requests/models.py", "symbol": "_encode_files"}]}
+{"q": "¿Cómo decide si el cuerpo va como JSON, como formulario o como stream?", "set": "new", "expect": [{"file": "src/requests/models.py", "symbol": "prepare_body"}]}
+{"q": "¿Cómo se manejan los dominios con caracteres no ASCII al armar la URL?", "set": "new", "expect": [{"file": "src/requests/models.py", "symbol": "prepare_url"}, {"file": "src/requests/models.py", "symbol": "_get_idna_encoded_host"}]}
+{"q": "How do I make a 404 or 500 reply throw an exception?", "set": "new", "expect": [{"file": "src/requests/models.py", "symbol": "raise_for_status"}]}
+{"q": "¿Qué codificación se usa para convertir la respuesta a texto si el servidor no la indica?", "set": "new", "expect": [{"file": "src/requests/models.py", "symbol": "text"}, {"file": "src/requests/models.py", "symbol": "apparent_encoding"}]}
+{"q": "How does the library answer a server's digest authentication challenge and retry?", "set": "new", "expect": [{"file": "src/requests/auth.py", "symbol": "handle_401"}, {"file": "src/requests/auth.py", "symbol": "build_digest_header"}]}
+{"q": "¿Toma las credenciales automáticamente de algún archivo en mi carpeta personal?", "set": "new", "expect": [{"file": "src/requests/utils.py", "symbol": "get_netrc_auth"}]}
+{"q": "¿Cómo se decide que un host no debe pasar por el proxy?", "set": "new", "expect": [{"file": "src/requests/utils.py", "symbol": "should_bypass_proxies"}]}
+{"q": "How is the size of a file-like object figured out to set Content-Length?", "set": "new", "expect": [{"file": "src/requests/utils.py", "symbol": "super_len"}, {"file": "src/requests/models.py", "symbol": "prepare_content_length"}]}
+{"q": "¿Cómo se logra que los headers se puedan consultar sin importar mayúsculas o minúsculas?", "set": "new", "expect": [{"file": "src/requests/structures.py", "symbol": "CaseInsensitiveDict"}]}
+{"q": "What happens if two cookies share the same name on different domains and I read one by name?", "set": "new", "expect": [{"file": "src/requests/cookies.py", "symbol": "_find_no_duplicates"}]}
+{"q": "¿Cómo se ejecutan los callbacks que registro para cuando llega una respuesta?", "set": "new", "expect": [{"file": "src/requests/hooks.py", "symbol": "dispatch_hook"}]}
+{"q": "What does rewind_body do and when can it fail?", "set": "new", "expect": [{"file": "src/requests/utils.py", "symbol": "rewind_body"}]}
+{"q": "thanks, that session was really helpful", "set": "new", "expect": []}
+{"q": "ok, sube los cambios con un commit y abre el PR", "set": "new", "expect": []}
+{"q": "no, don't redirect the conversation, just answer yes or no", "set": "new", "expect": []}

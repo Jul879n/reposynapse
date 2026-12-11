@@ -9,5 +9,6 @@ Código de terceros incluido en vendor/ (sin dependencias de npm):
   El runtime wasm se distribuye comprimido con Brotli; el .js es el original sin el comentario sourceMappingURL.
 - vendor/ignore/ (index.cjs): ignore 7.0.12, MIT, Copyright (c) 2013 Kael Zhang y colaboradores.
   Licencia en vendor/ignore/LICENSE. Es el index.js original, sin cambios.
-Las gramáticas en grammars/*.wasm.br son los .wasm de tree-sitter-{javascript,typescript,tsx,python,php}
+Las gramáticas en grammars/*.wasm.br son los .wasm de tree-sitter-{javascript,typescript,tsx,python,php,go,rust,swift,java,c_sharp}
+(las cinco últimas, de tree-sitter-wasms 0.1.13, Unlicense)
 recomprimidos con Brotli (calidad 11) sin otro cambio.

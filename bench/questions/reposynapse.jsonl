@@ -1,0 +1,31 @@
+{"q": "¿Qué hace la función scoreNodes y desde dónde se llama?", "set": "tuned", "expect": [{"file": "src/query.js", "symbol": "scoreNodes"}]}
+{"q": "¿Qué funciones exporta src/extract.js y qué hace cada una? Respuesta breve.", "set": "tuned", "expect": [{"file": "src/extract.js"}]}
+{"q": "¿Cómo se decide en este proyecto si una entrada de la caché de extracción sigue vigente? Respuesta breve con archivo y línea.", "set": "tuned", "expect": [{"file": "src/cache.js", "symbol": "loadCached"}, {"file": "src/cache.js", "symbol": "recordingResolver"}]}
+{"q": "¿Cómo se excluye el código de terceros al construir el índice y cómo se reactiva? Respuesta breve con archivo y línea.", "set": "tuned", "expect": [{"file": "src/detect.js", "symbol": "DEFAULT_VENDOR_IGNORE"}, {"file": "src/detect.js", "symbol": "collectFiles"}]}
+{"q": "¿Cómo evita el servidor MCP indexar la carpeta HOME? Respuesta breve con archivo y línea.", "set": "tuned", "expect": [{"file": "src/root.js", "symbol": "findProjectRoot"}]}
+{"q": "¿Cómo se calcula el umbral para considerar un nodo como hub en las consultas? Respuesta breve con archivo y línea.", "set": "tuned", "expect": [{"file": "src/index-db.js", "symbol": "hubOf"}, {"file": "src/query.js", "symbol": "hubThreshold"}]}
+{"q": "¿Qué impide que dos compilaciones del índice corran a la vez en la misma carpeta?", "set": "new", "expect": [{"file": "src/cli.js", "symbol": "acquireLock"}]}
+{"q": "¿Cómo se tapan las contraseñas o tokens escritos en el código antes de mostrárselo al modelo?", "set": "new", "expect": [{"file": "src/redact.js", "symbol": "redact"}]}
+{"q": "How can I restrict the automatic context attachment so it only fires inside certain folders?", "set": "new", "expect": [{"file": "src/hook.js", "symbol": "allowedRoot"}]}
+{"q": "¿Cómo recuerda qué fragmentos ya se le entregaron a una conversación para no repetirlos?", "set": "new", "expect": [{"file": "src/hook.js", "symbol": "sessionMemory"}]}
+{"q": "What stops a tool call from reading a file outside the current project or inside a dot folder?", "set": "new", "expect": [{"file": "src/mcp.js", "symbol": "insideSession"}]}
+{"q": "¿Cuándo vuelve a reconstruir el índice el servidor si los archivos cambiaron?", "set": "new", "expect": [{"file": "src/mcp.js", "symbol": "indexOf"}, {"file": "src/mcp.js", "symbol": "rebuild"}]}
+{"q": "Where does the tool add its output directory to .gitignore?", "set": "new", "expect": [{"file": "src/gitignore.js", "symbol": "ensureIgnored"}]}
+{"q": "¿Cómo se decide cuántos hilos usar para parsear en paralelo?", "set": "new", "expect": [{"file": "src/extract-pool.js", "symbol": "workerCount"}]}
+{"q": "How is the case handled where a new graph export would have fewer nodes than the one already on disk?", "set": "new", "expect": [{"file": "src/export.js", "symbol": "toJson"}]}
+{"q": "¿Cómo se detectan las dependencias circulares entre archivos?", "set": "new", "expect": [{"file": "src/analyze.js", "symbol": "importCycles"}]}
+{"q": "How does it pick the most connected symbols to highlight, skipping files and noise?", "set": "new", "expect": [{"file": "src/analyze.js", "symbol": "godNodes"}]}
+{"q": "Si dos funciones se llaman igual en archivos distintos, ¿cómo se elige a cuál apunta una llamada?", "set": "new", "expect": [{"file": "src/resolve-calls.js", "symbol": "disambiguateAmbiguousCandidates"}, {"file": "src/resolve-calls.js", "symbol": "pathProximityWinner"}]}
+{"q": "¿Cómo se resuelven los alias de rutas definidos en la configuración de TypeScript?", "set": "new", "expect": [{"file": "src/resolve-imports.js", "symbol": "matchTsconfigAlias"}, {"file": "src/resolve-imports.js", "symbol": "createImportResolver"}]}
+{"q": "Which files are skipped because they look like they hold credentials or secrets?", "set": "new", "expect": [{"file": "src/detect.js", "symbol": "isSensitive"}, {"file": "src/json-config.js", "symbol": "isSensitiveJson"}]}
+{"q": "¿De dónde saca la descripción de una línea que aparece junto a cada función al listar un archivo?", "set": "new", "expect": [{"file": "src/outline.js", "symbol": "docAbove"}]}
+{"q": "How is data escaped so that embedding it in the HTML visualization can't break out of the script tag?", "set": "new", "expect": [{"file": "src/html-data.js", "symbol": "safeJson"}]}
+{"q": "¿Qué pasa con la visualización web cuando el grafo es demasiado grande para dibujarlo entero?", "set": "new", "expect": [{"file": "src/html-data.js", "symbol": "buildPayload"}, {"file": "src/html.js", "symbol": "buildHtml"}]}
+{"q": "How is search output trimmed to fit within the token budget?", "set": "new", "expect": [{"file": "src/format.js", "symbol": "formatQuery"}]}
+{"q": "¿Cómo se agrupan los nodos en comunidades?", "set": "new", "expect": [{"file": "src/cluster.js", "symbol": "cluster"}, {"file": "src/cluster.js", "symbol": "louvainCommunities"}, {"file": "src/cluster.js", "symbol": "louvain"}]}
+{"q": "Where are the tree-sitter grammars loaded, and are all of them loaded every time?", "set": "new", "expect": [{"file": "src/parser.js", "symbol": "initParser"}]}
+{"q": "¿Dónde se leen las dependencias declaradas en pyproject, go.mod o pom.xml?", "set": "new", "expect": [{"file": "src/manifest.js", "symbol": "extractManifest"}]}
+{"q": "¿Qué hace rewireUniqueStubNodes y por qué hace falta?", "set": "new", "expect": [{"file": "src/corpus.js", "symbol": "rewireUniqueStubNodes"}]}
+{"q": "gracias, quedó perfecto el índice", "set": "new", "expect": []}
+{"q": "haz commit y push de los cambios del build", "set": "new", "expect": []}
+{"q": "yes, go ahead but keep the search results short in your reply", "set": "new", "expect": []}

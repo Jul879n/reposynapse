@@ -10,13 +10,15 @@
     "src",
     "vendor",
     "grammars",
+    "mods",
+    "!mods/**/*.test.ts",
     "bin",
     "NOTICE",
     "LICENSE",
     "README.md"
   ],
   "scripts": {
-    "test": "node --test tests/*.test.js"
+    "test": "node --import ./tests/env.js --test tests/*.test.js"
   },
   "engines": {
     "node": ">=22.13"

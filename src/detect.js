@@ -39,6 +39,7 @@ const LANG_BY_EXT = {
   '.js': 'javascript', '.jsx': 'javascript', '.mjs': 'javascript', '.cjs': 'javascript',
   '.ts': 'typescript', '.mts': 'typescript', '.cts': 'typescript',
   '.tsx': 'tsx', '.py': 'python', '.php': 'php',
+  '.go': 'go', '.rs': 'rust', '.swift': 'swift', '.java': 'java', '.cs': 'c_sharp', '.md': 'markdown',
 };
 
 // detect.py:_CREDENTIAL_STORE_DIRS / _SENSITIVE_PATTERNS (las etapas que pueden

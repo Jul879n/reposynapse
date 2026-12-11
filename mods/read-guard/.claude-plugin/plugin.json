@@ -1,0 +1,5 @@
+{
+  "name": "read-guard",
+  "version": "0.3.0",
+  "description": "Hace de reposynapse la primera opción: deniega Read/cat completos de código grande y exige reposynapse antes de Grep/grep en proyectos con índice."
+}

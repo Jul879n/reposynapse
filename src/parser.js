@@ -12,6 +12,9 @@ const GRAMMAR_FILE = {
   python: 'tree-sitter-python.wasm.br',
   php: 'tree-sitter-php.wasm.br',
 };
+// Loaded only when a project has these files.
+const EXTRA_GRAMMAR_FILE = Object.fromEntries(['go', 'rust', 'swift', 'java', 'c_sharp'].map((l) => [l, `tree-sitter-${l}.wasm.br`]));
+const ALL_GRAMMARS = { ...GRAMMAR_FILE, ...EXTRA_GRAMMAR_FILE };
 
 // Cada getter de Node cruza la frontera JS<->wasm (marshal + llamada C); los extractores lo
 // invocan muchas veces sobre el mismo nodo. Se memoiza por instancia (los nodos mueren con su árbol).
@@ -57,10 +60,11 @@ export async function initParser(langs = LANGS) {
   })();
   await runtime;
   const want = new Set(langs);
+  want.delete('markdown'); // read line by line, no grammar
   if (want.has('tsx')) want.add('typescript'); // los hechos de símbolos de .tsx se extraen con la gramática typescript
   await Promise.all([...want].map((lang) => {
-    if (!GRAMMAR_FILE[lang]) throw new Error(`lenguaje no soportado: ${lang}`);
-    if (!loading.has(lang)) loading.set(lang, Language.load(br(`../grammars/${GRAMMAR_FILE[lang]}`)).then((l) => languages.set(lang, l)));
+    if (!ALL_GRAMMARS[lang]) throw new Error(`lenguaje no soportado: ${lang}`);
+    if (!loading.has(lang)) loading.set(lang, Language.load(br(`../grammars/${ALL_GRAMMARS[lang]}`)).then((l) => languages.set(lang, l)));
     return loading.get(lang);
   }));
 }
@@ -71,7 +75,7 @@ export function getParser(lang) {
   if (p) return p;
   const language = languages.get(lang);
   if (!language) {
-    if (!GRAMMAR_FILE[lang]) throw new Error(`lenguaje no soportado: ${lang}`);
+    if (!ALL_GRAMMARS[lang]) throw new Error(`lenguaje no soportado: ${lang}`);
     throw new Error(`gramática no cargada (${lang}): falta await initParser(['${lang}'])`);
   }
   p = new Parser();

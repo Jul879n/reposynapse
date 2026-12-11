@@ -3,7 +3,8 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import path from 'node:path';
-import { outline, docAbove } from './outline.js';
+import { outline, symbolsOf } from './outline.js';
+import { semanticRank } from './semantic.js';
 import { symbol } from './symbol.js';
 import { redact } from './redact.js';
 
@@ -14,7 +15,6 @@ const MAX_BODY_LINES = 40; // candidatos secundarios: basta el comienzo, el rest
 const MAX_FULL_LINES = 280; // el mejor candidato, y los que la pregunta casi nombra, se entregan enteros si caben
 // Un lenguaje nombrado en la pregunta no es un término a buscar: es dónde buscar.
 const LANGS = { javascript: /\.(jsx?|mjs|cjs|tsx?)$/, typescript: /\.tsx?$/, js: /\.(jsx?|mjs|cjs)$/, php: /\.php$/, python: /\.py$/ };
-const MAX_FILE_BYTES = 400_000;
 const CODE_EXT = /[\w./-]+\.(?:tsx?|jsx?|mjs|cjs|py|php)\b/g;
 
 const STOP = new Set(('que como donde cual cuales para por con sin los las una uno del este esta estos hace hacen cada desde sobre ' +
@@ -49,23 +49,11 @@ function namedSymbols(db, prompt) {
   return [...new Set(codeLike)].filter((n) => stmt.get(n, `${n}()`, `.${n}()`, `.${n}`)).slice(0, 4);
 }
 
+const isTestFile = (file, prompt) => /(^|\/)(tests?|__tests__|spec|fixtures)\//.test(file) && !/\btest|prueba/i.test(prompt);
+
 /** Símbolos ordenados por cuánto de la pregunta aparece en su nombre, comentario, ruta y cuerpo. */
-function rank(db, root, terms, lang, prompt) {
-  const rows = db.db.prepare("SELECT label, file, line, end_line FROM nodes WHERE end_line > line AND line IS NOT NULL AND file <> '' ORDER BY file, line").all();
-  const files = new Map();
-  const docs = [];
-  for (const r of rows) {
-    if (r.label === path.basename(r.file) || r.file.endsWith(r.label)) continue;
-    let lines = files.get(r.file);
-    if (lines === undefined) {
-      const abs = path.join(root, r.file);
-      try { lines = fs.statSync(abs).size > MAX_FILE_BYTES ? null : fs.readFileSync(abs, 'utf8').split('\n'); } catch { lines = null; }
-      files.set(r.file, lines);
-    }
-    if (!lines) continue;
-    const doc = docAbove(lines, r.line);
-    docs.push({ ...r, lines, name: plain(r.label), doc: plain(doc), path: plain(r.file), body: plain(lines.slice(r.line - 1, r.end_line).join('\n')) });
-  }
+function rank(symbols, terms, lang, prompt, weights) {
+  const docs = symbols.map((r) => ({ ...r, name: plain(r.label), doc: plain(r.rawDoc), path: plain(r.file), body: plain(r.lines.slice(r.line - 1, r.end_line).join('\n')) }));
   const has = (text, alts) => alts.some((a) => text.includes(a));
   const idf = terms.map((alts) => Math.log(1 + docs.length / (1 + docs.filter((d) => has(d.body, alts) || has(d.name, alts)).length)));
   for (const d of docs) {
@@ -78,11 +66,46 @@ function rank(db, root, terms, lang, prompt) {
     });
     // Cubrir más términos pesa más que repetir uno; los símbolos enormes aciertan por tamaño.
     d.score = (score * (hits / terms.length) * (lang?.test(d.file) ? 3 : 1)) / (1 + Math.log1p((d.end_line - d.line) / 200) / 2);
-    if (/(^|\/)(tests?|__tests__|spec|fixtures)\//.test(d.path) && !/\btest|prueba/i.test(prompt)) d.score /= 4;
+    if (isTestFile(d.path, prompt)) d.score /= 4;
+    d.score *= weights?.get(d.file) ?? 1; // files that proved useful before
     d.hits = hits;
     d.nameHits = terms.filter((alts) => has(d.name, alts)).length;
   }
-  return { found: docs.filter((d) => d.hits >= Math.min(2, terms.length)).sort((a, b) => b.score - a.score), idf };
+  // Docs explain, code answers: they only take part when the question is about them.
+  const askedForDocs = /\b(readme|markdown|docs?|documentaci[oó]n|changelog|gu[ií]a)\b/i.test(prompt);
+  const isDoc = (d) => d.path.endsWith('.md');
+  const eligible = docs.filter((d) => askedForDocs || !isDoc(d));
+  const found = eligible.filter((d) => d.hits >= Math.min(2, terms.length)).sort((a, b) => (askedForDocs ? isDoc(b) - isDoc(a) : 0) || b.score - a.score);
+  return { found, idf, docs: eligible };
+}
+
+// Reciprocal rank fusion: each list votes 1/(k + position), so agreeing on a symbol beats topping a single list.
+const RRF_K = 10;
+// How far the closest symbol must stand out from the tenth to count as a match on meaning alone.
+const SEMANTIC_MARGIN = 0.06;
+
+function fuse(keyword, semantic, docs, prompt) {
+  const key = (d) => `${d.file}:${d.line}:${d.label}`;
+  const byKey = new Map(docs.map((d) => [key(d), d]));
+  const votes = new Map();
+  const vote = (d, i) => votes.set(d, (votes.get(d) ?? 0) + 1 / (RRF_K + i));
+  keyword.slice(0, 40).forEach(vote);
+  semantic.map((s) => byKey.get(key(s))).filter(Boolean)
+    .sort((a, b) => isTestFile(a.path, prompt) - isTestFile(b.path, prompt))
+    .forEach(vote);
+  return [...votes].sort((a, b) => b[1] - a[1]).map(([d]) => d);
+}
+
+const standsOut = (semantic) => semantic.length > 1 && semantic[0].sim - semantic[Math.min(9, semantic.length - 1)].sim >= SEMANTIC_MARGIN;
+
+/** Keyword ranking, fused with meaning when a tde client is available. */
+async function search(db, root, prompt, { tde, outDir, weights, session } = {}) {
+  const terms = termsOf(prompt);
+  const semantic = tde ? await semanticRank(outDir, tde, prompt, 40, { session }) : [];
+  if (terms.length < 2 && !semantic.length) return { found: [], clear: false, terms, idf: [] };
+  const { found, idf, docs } = rank(symbolsOf(db, root), terms, langIn(prompt), prompt, weights);
+  const clear = (terms.length >= 2 && isClear(found, terms)) || standsOut(semantic);
+  return { found: semantic.length ? fuse(terms.length >= 2 ? found : [], semantic, docs, prompt) : found, clear, terms, idf };
 }
 
 /** Líneas de los mejores candidatos donde coinciden dos o más términos: las llamadas que hacen el trabajo, aunque estén
@@ -146,9 +169,31 @@ function isClear(found, terms) {
   return words.slice(0, 8).some((w) => useful.filter((alts) => names(alts, w)).length >= 2);
 }
 
+const langIn = (prompt) => LANGS[plain(prompt).match(/\b(javascript|typescript|js|php|python)\b/)?.[1]];
+
+/** locate(db, root, prompt) -> ranked [{file, label}] that `context` would draw from, ignoring the clarity gate. */
+export async function locate(db, root, prompt, options) {
+  const files = (prompt.match(CODE_EXT) ?? []).map((file) => ({ file }));
+  const stmt = db.db.prepare('SELECT label, file FROM nodes WHERE label IN (?, ?, ?, ?) AND end_line IS NOT NULL');
+  const named = namedSymbols(db, prompt).flatMap((n) => stmt.all(n, `${n}()`, `.${n}()`, `.${n}`));
+  if (files.length || named.length) return [...files, ...named];
+  return (await search(db, root, prompt, options)).found;
+}
+
+/** Top matches fusing keywords and meaning, as a short block for `search`. Empty when meaning adds nothing (no tde or no vectors). */
+export async function bestMatches(db, root, prompt, { tde, outDir } = {}) {
+  if (!tde) return '';
+  const semantic = await semanticRank(outDir, tde, prompt);
+  if (!semantic.length) return '';
+  const terms = termsOf(prompt);
+  const { found, docs } = rank(symbolsOf(db, root), terms, langIn(prompt), prompt);
+  const top = fuse(terms.length >= 2 ? found : [], semantic, docs, prompt).slice(0, 5);
+  return ['Mejores coincidencias (palabras + significado):', ...top.map((d) => `  ${d.file}:L${d.line}-${d.end_line} ${d.label}`)].join('\n');
+}
+
 /** context(db, root, prompt, {seen}) -> texto con el código relevante, o '' si no hay nada claro que adjuntar.
  *  `seen` (Set) recuerda lo ya entregado en la conversación: se menciona en una línea en vez de repetirlo. */
-export async function context(db, root, prompt, { seen } = {}) {
+export async function context(db, root, prompt, { seen, tde, outDir, rerank, weights, session } = {}) {
   if (!prompt || prompt.length > MAX_PROMPT) return '';
   const parts = [];
   let size = 0;
@@ -170,16 +215,22 @@ export async function context(db, root, prompt, { seen } = {}) {
   for (const name of named) add((await symbol(db, root, name, { callers: true })).text, { force: !size });
   // Pregunta sobre un concepto: sin archivo ni símbolo nombrado se busca en el código.
   if (!parts.length) {
-    const terms = termsOf(prompt);
-    if (terms.length < 2) return '';
-    const named = plain(prompt).match(/\b(javascript|typescript|js|php|python)\b/)?.[1];
-    const lang = LANGS[named];
-    const { found, idf } = rank(db, root, terms, lang, prompt);
-    if (!isClear(found, terms)) return '';
+    const lang = langIn(prompt);
+    let { found, clear, terms, idf } = await search(db, root, prompt, { tde, outDir, weights, session });
+    let reranked = false;
+    if (!clear && rerank && found.length) {
+      const top = found.slice(0, 8);
+      const chosen = top[await rerank(prompt, top.map((d) => ({ label: d.label, file: d.file, signature: d.lines[d.line - 1] ?? '' })))];
+      if (chosen) {
+        found = [chosen, ...found.filter((d) => d !== chosen)];
+        clear = reranked = true;
+      }
+    }
+    if (!clear) return '';
     const taken = [];
     const rest = [];
     // El candidato cuyo nombre más repite la pregunta va primero: es el que recibe el espacio completo.
-    const lead = found.slice(0, 8).filter((d) => d.nameHits >= 2).sort((a, b) => b.nameHits - a.nameHits || b.score - a.score)[0];
+    const lead = !reranked && found.slice(0, 8).filter((d) => d.nameHits >= 2).sort((a, b) => b.nameHits - a.nameHits || b.score - a.score)[0];
     for (const d of lead ? [lead, ...found.filter((x) => x !== lead)] : found) {
       const max = !taken.length || d.nameHits >= 2 ? MAX_FULL_LINES : MAX_BODY_LINES;
       if (taken.some((t) => t.file === d.file && d.line >= t.line && d.end_line <= t.end_line)) continue;

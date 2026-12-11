@@ -26,6 +26,9 @@ test('context adjunta símbolos nombrados, archivos y resultados por concepto', 
     const hook = (input) => execFileSync('node', [bin, 'context', '--hook'], { input: JSON.stringify(input), encoding: 'utf8' });
     assert.match(hook({ prompt: '¿qué hace agregarAlCarrito?', cwd: root }), /reposynapse[\s\S]*agregarAlCarrito/);
     assert.equal(hook({ prompt: '/clear', cwd: root }), '');
+    for (const aviso of ['<task-notification>', '[SYSTEM NOTIFICATION - NOT USER INPUT]', '<system-reminder>']) {
+      assert.equal(hook({ prompt: `${aviso}\nterminó agregarAlCarrito`, cwd: root }), '', aviso);
+    }
     assert.equal(hook({ prompt: 'qué hace agregarAlCarrito', cwd: os.homedir() }), '');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });

@@ -1,0 +1,25 @@
+{"q": "¿Qué pasa cuando creo una aplicación nueva con express()? ¿Cómo se arma el objeto app?", "set": "new", "expect": [{"file": "lib/express.js", "symbol": "createApplication"}]}
+{"q": "¿Cuáles son los ajustes que vienen activados por defecto en una app recién creada?", "set": "new", "expect": [{"file": "lib/application.js", "symbol": "defaultConfiguration"}]}
+{"q": "How does an incoming request get dispatched into the router, and what handles it if nothing matches?", "set": "new", "expect": [{"file": "lib/application.js", "symbol": "handle"}]}
+{"q": "¿Cómo se monta una sub-aplicación dentro de otra bajo un prefijo de ruta?", "set": "new", "expect": [{"file": "lib/application.js", "symbol": "use"}]}
+{"q": "When I change a configuration option like proxy trust or etag, where does it get turned into a function?", "set": "new", "expect": [{"file": "lib/application.js", "symbol": "set"}]}
+{"q": "¿Dónde se guardan en caché las plantillas ya localizadas para no buscarlas de nuevo?", "set": "new", "expect": [{"file": "lib/application.js", "symbol": "render"}]}
+{"q": "¿Cómo se busca el archivo de una plantilla entre varias carpetas de vistas?", "set": "new", "expect": [{"file": "lib/view.js", "symbol": "lookup"}, {"file": "lib/view.js", "symbol": "resolve"}]}
+{"q": "How does it make sure a template engine callback is always asynchronous, even if the engine is synchronous?", "set": "new", "expect": [{"file": "lib/view.js", "symbol": "render"}]}
+{"q": "¿Cómo se calcula el Content-Length y se agrega el ETag al responder?", "set": "new", "expect": [{"file": "lib/response.js", "symbol": "send"}]}
+{"q": "How are JSONP callback names sanitized to avoid script injection?", "set": "new", "expect": [{"file": "lib/response.js", "symbol": "jsonp"}]}
+{"q": "¿Cómo respondo con distinto formato según lo que el cliente diga aceptar?", "set": "new", "expect": [{"file": "lib/response.js", "symbol": "format"}]}
+{"q": "¿Cómo se firma una cookie y qué error sale si falta el secreto?", "set": "new", "expect": [{"file": "lib/response.js", "symbol": "cookie"}]}
+{"q": "How do I delete a cookie from the browser?", "set": "new", "expect": [{"file": "lib/response.js", "symbol": "clearCookie"}]}
+{"q": "¿Qué código de estado se usa por defecto al mandar al usuario a otra URL?", "set": "new", "expect": [{"file": "lib/response.js", "symbol": "redirect"}]}
+{"q": "Where is the client aborting a file transfer midway detected?", "set": "new", "expect": [{"file": "lib/response.js", "symbol": "sendfile"}]}
+{"q": "¿Cómo se fuerza al navegador a descargar un archivo con otro nombre en vez de mostrarlo?", "set": "new", "expect": [{"file": "lib/response.js", "symbol": "download"}, {"file": "lib/response.js", "symbol": "attachment"}]}
+{"q": "How can the server tell whether the original connection was HTTPS when it sits behind a load balancer?", "set": "new", "expect": [{"file": "lib/request.js", "symbol": "protocol"}, {"file": "lib/request.js", "symbol": "secure"}]}
+{"q": "¿Cómo se obtiene la IP real del visitante cuando hay un proxy delante?", "set": "new", "expect": [{"file": "lib/request.js", "symbol": "ip"}, {"file": "lib/request.js", "symbol": "ips"}]}
+{"q": "¿Cómo sabe si puede contestar 304 porque el navegador ya tiene la versión actual?", "set": "new", "expect": [{"file": "lib/request.js", "symbol": "fresh"}]}
+{"q": "How is the list of trusted proxies parsed from a boolean, a hop count or a comma separated string?", "set": "new", "expect": [{"file": "lib/utils.js", "symbol": "compileTrust"}]}
+{"q": "¿Qué diferencia hay entre el parser de query string simple y el extendido, y dónde se elige?", "set": "new", "expect": [{"file": "lib/utils.js", "symbol": "compileQueryParser"}, {"file": "lib/utils.js", "symbol": "parseExtendedQueryString"}]}
+{"q": "What does the stringify helper escape when 'json escape' is enabled?", "set": "new", "expect": [{"file": "lib/response.js", "symbol": "stringify"}]}
+{"q": "perfect, thanks for the response", "set": "new", "expect": []}
+{"q": "haz commit y push, y usa un mensaje corto", "set": "new", "expect": []}
+{"q": "¿puedes expresar eso mismo en menos palabras?", "set": "new", "expect": []}

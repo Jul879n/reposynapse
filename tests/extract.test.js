@@ -215,3 +215,26 @@ test('end_line de archivo, clase, método y función', () => {
   assert.deepEqual(range('.load()'), ['L10', 13]);
   assert.deepEqual(range('typedParam()'), ['L19', 21]);
 });
+
+test('JS: functions assigned to object members or registered by name are symbols', () => {
+  const src = [
+    'var app = exports = module.exports = {};',
+    'app.init = function init() {',
+    '  this.setup();',
+    '};',
+    'res.send = (body) => body;',
+    "defineGetter(req, 'protocol', function protocol(){",
+    "  return 'http';",
+    '});',
+    'function later() { thing.nested = function () {}; }',
+    "on('click', function () {});",
+  ].join('\n');
+  const ex = extractFile({ rel: 'lib/app.js', src, lang: 'javascript', resolveImport: fakeResolver({}) });
+  const labels = ex.nodes.map((n) => n.label);
+  assert.ok(labels.includes('.init()'), labels.join());
+  assert.ok(labels.includes('.send()'), labels.join());
+  assert.ok(labels.includes('protocol()'), labels.join());
+  assert.ok(!labels.includes('.nested()'), 'only module level');
+  assert.ok(!labels.includes('click()'), 'anonymous callbacks are not symbols');
+  assert.equal(ex.nodes.find((n) => n.label === '.init()').source_location, 'L2');
+});

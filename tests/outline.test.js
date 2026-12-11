@@ -22,8 +22,8 @@ test('outline: rangos y anidamiento', async () => {
 
 test('outline: lenguaje no soportado -> código 1', async () => {
   let err = '';
-  assert.equal(await main(['outline', 'README.md'], { stdout: () => {}, stderr: (s) => { err += s; } }), EXIT.NOT_FOUND);
-  assert.match(err, /sin outline: lenguaje no soportado \(\.md\)/);
+  assert.equal(await main(['outline', 'LICENSE.txt'], { stdout: () => {}, stderr: (s) => { err += s; } }), EXIT.NOT_FOUND);
+  assert.match(err, /sin outline: lenguaje no soportado \(\.txt\)/);
 });
 
 test('outline desde el índice coincide con el parseo directo', async () => {

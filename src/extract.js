@@ -7,6 +7,7 @@
 // Uso: `await initParser()` (de ./parser.js) antes de llamar a extractFile.
 import { parse } from './parser.js';
 import { makeId, normalizeId, fileNodeId, fileStem } from './ids.js';
+import { extractSimple, SIMPLE_LANGS } from './extract-simple.js';
 import JS_CONFIG from './lang/javascript.js';
 import TS_CONFIG from './lang/typescript.js';
 import TSX_CONFIG from './lang/tsx.js';
@@ -566,6 +567,7 @@ function findRequireCall(value) {
  * @returns {{file:string, lang:string, nodes:object[], edges:object[], rawCalls:object[], meta:object}}
  */
 export function extractFile({ rel, src, lang, resolveImport }) {
+  if (SIMPLE_LANGS.has(lang)) return extractSimple({ rel, src, lang });
   const config = CONFIGS[lang];
   if (!config) throw new Error(`lenguaje no soportado: ${lang}`);
   let tree = parse(src, lang);
@@ -861,6 +863,38 @@ function extractTree(root, { rel, lang, config, resolveImport }) {
     return found;
   }
 
+  function addAssignedFunction(nid, label, node, value) {
+    addNode(nid, label, lineOf(node), undefined, endOf(node));
+    addEdge(fileNid, nid, 'contains', lineOf(node));
+    callableDefNids.add(nid);
+    localBoundNames.set(nid, jsLocalBoundNames(value));
+    const body = fieldOf(value, 'body');
+    if (body) functionBodies.push([nid, body]);
+  }
+
+  // Module-level `app.init = function () {}` and `define(obj, 'name', function name() {})`.
+  function jsRegisteredFunction(node) {
+    if (node.parent?.type !== 'program') return false;
+    const expr = node.namedChildren[0];
+    if (expr?.type === 'assignment_expression') {
+      const left = fieldOf(expr, 'left');
+      const value = fieldOf(expr, 'right');
+      if (left?.type !== 'member_expression' || !value || !JS_FUNCTION_VALUE_TYPES.has(value.type)) return false;
+      const owner = fieldOf(left, 'object');
+      const member = fieldOf(left, 'property');
+      if (owner?.type !== 'identifier' || !member || !normalizeId(text(member))) return false;
+      addAssignedFunction(makeId(stem, text(owner), text(member)), `.${text(member)}()`, node, value);
+      return true;
+    }
+    if (expr?.type !== 'call_expression') return false;
+    const args = fieldOf(expr, 'arguments')?.namedChildren ?? [];
+    const value = args.find((a) => JS_FUNCTION_VALUE_TYPES.has(a.type));
+    const name = value && fieldOf(value, 'name');
+    if (!name || !args.some((a) => a.type === 'string' && text(a).slice(1, -1) === text(name))) return false;
+    addAssignedFunction(makeId(stem, text(name)), `${text(name)}()`, node, value);
+    return true;
+  }
+
   // ── engine.py:_js_extra_walk ──
   function jsExtraWalk(node, parentClassNid) {
     if (node.type === 'expression_statement') {
@@ -893,6 +927,7 @@ function extractTree(root, { rel, lang, config, resolveImport }) {
           }
         }
       }
+      if (jsRegisteredFunction(node)) return true;
     }
     if (parentClassNid && (node.type === 'field_definition' || node.type === 'public_field_definition')) {
       const prop = fieldOf(node, 'property') || fieldOf(node, 'name');

@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { DEFAULT_OUT_DIR } from './out-dir.js';
 
-export const CACHE_VERSION = 'v3';
+export const CACHE_VERSION = 'v4';
 
 export { DEFAULT_OUT_DIR };
 

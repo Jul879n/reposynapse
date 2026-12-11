@@ -1,13 +1,18 @@
 # reposynapse
 
-Índice de código sin IA ni red (tree-sitter wasm) con CLI y servidor MCP, para que un agente lea solo el código que necesita. Cero dependencias de npm: ~580 kB descargados.
+Índice de código sin IA ni red (tree-sitter wasm) con CLI y servidor MCP, para que un agente lea solo el código que necesita. Cero dependencias de npm: ~1,1 MB descargados.
 
 ## Instalación
 
 Requiere Node >= 22.13 (`node:sqlite`).
 
     npm i -g reposynapse
-    claude mcp add --scope user reposynapse -- reposynapse mcp    # opcional: Claude Code
+    reposynapse setup      # Claude Code: servidor MCP, hooks y mod; --agent cursor|gemini|codex para otros
+    reposynapse doctor     # revisa la instalación
+
+Búsqueda por significado (opcional): `reposynapse setup --tde local` descarga un modelo local (~55 MB, por ahora solo macOS Intel; pesos CC BY-NC 4.0), `--tde <url>` usa un servidor propio (token en `REPOSYNAPSE_TDE_TOKEN`) y `--tde off` la desactiva.
+
+`setup` respalda cada archivo que modifica en `~/.reposynapse/backup/` y `setup --undo` quita solo lo que agregó.
 
 ## Comandos
 
@@ -20,6 +25,19 @@ Requiere Node >= 22.13 (`node:sqlite`).
     reposynapse report [--write]          # resumen del proyecto; --write guarda el informe completo
     reposynapse html [--open]             # visor offline en <out>/graph.html
     reposynapse mcp                       # servidor MCP por stdio
+    reposynapse map                       # carpetas y símbolos más conectados (también al abrir sesión)
+    reposynapse impact addItem            # quién depende de un símbolo, de forma transitiva
+    reposynapse tests addItem             # tests relacionados
+    reposynapse history addItem           # commits que tocaron ese símbolo
+    reposynapse stats                     # qué adjuntó el hook y cuánto se usó después
+    reposynapse triage "¿cómo funciona el carrito?"  # ruta index|llm: ¿alcanza el índice o hace falta un LLM/web?
+    reposynapse dupes [--threshold 0.9]   # pares casi duplicados entre commits recientes y símbolos (máx. 20)
+    reposynapse risk [archivo...]         # riesgo de cambio low|medium|high (zonas sensibles, dependientes, tests); sin argumentos usa git diff HEAD; el hook note avisa si un archivo editado es high
+    reposynapse errors app.log            # agrupa errores de un log o stack traces (- lee stdin) por causa; embeddings con tde, Jaccard sin él
+    reposynapse commit-kind [--staged]    # tipo y alcance de commit convencional según los archivos cambiados (tde solo en casos dudosos)
+    reposynapse remember "<resumen>"      # guarda un resumen corto (500 caracteres, claves ocultas) en .reposynapse/memory.db
+    reposynapse recall "<pregunta>"       # los 3 resúmenes más cercanos; al abrir sesión se avisa cuántos hay
+    reposynapse query "cart" --all        # busca también en los repos de .reposynapse/links.json ({"repos": ["../otro"]})
 
 Sin `--out`, las consultas buscan el índice subiendo desde el directorio actual. `--json` da salida estable para scripts. `reposynapse --help` lista todas las opciones y códigos de salida.
 
@@ -44,7 +62,19 @@ Seguridad y ahorro:
 - No repite código ya adjuntado en la conversación. Registra el mismo comando también como hook `PreCompact`, para que lo vuelva a enviar tras compactar.
 - Las herramientas MCP solo leen archivos del proyecto donde se abrió la sesión.
 
+## Búsqueda por significado (opcional)
+
+Con un servidor [tde](https://github.com/Jul879n/typed-decision-engine) la búsqueda combina palabras y significado, así una pregunta en español encuentra nombres en inglés que no comparten letras. Se usa, en este orden: `REPOSYNAPSE_TDE=<url>` (token en `REPOSYNAPSE_TDE_TOKEN`), lo elegido con `setup --tde`, la `url` de `~/.tde/config.json`, o un tde instalado en `~/.tde/models/`. Sin ninguno, o si no responde, la búsqueda es solo por palabras. **El nombre, la firma y el comentario de cada símbolo, y las preguntas, se envían a ese servidor** (con las claves ocultas); `REPOSYNAPSE_TDE=off` lo desactiva. `triage`, `dupes`, `remember` y `recall` usan el mismo servidor (texto con las claves ocultas, lotes de hasta 64); sin él comparan por palabras.
+
+**Aprende de tu uso**: cuando el agente abre un archivo poco después de una pregunta, reposynapse asocia esa pregunta con el archivo (en `.reposynapse/learned.json`, solo en esta máquina) y la próxima vez parecida lo sube en el ranking. No modifica el modelo.
+
+`reposynapse config rerank haiku` agrega una segunda opinión (Claude Haiku vía `claude -p`) solo cuando la búsqueda duda. Cuesta tokens y unos segundos; viene apagado.
+
+Cifras de recuperación y lo que falta por medir: `bench/README.md`.
+
 ## Qué se indexa
+
+TS/JS, Python y PHP con símbolos y relaciones; Go, Rust, Swift, Java, C# y Markdown solo con símbolos (sin grafo de llamadas).
 
 Se respetan `.gitignore`, `.graphifyignore` y `.reposynapseignore`. Por defecto se excluye el código de terceros (`vendor/*/`, `bower_components/`, `wp-admin/`, `wp-includes/`, `wp-content/plugins/*/`, temas `twenty*`, `*.min.js`, `*.bundle.js`) y los archivos de más de 1 MB. Para reactivar algo propio, una negación en `.reposynapseignore`:
 

@@ -86,3 +86,23 @@ export async function outline(abs, { depth, name = abs, index } = {}) {
   if (auto) text.push(`(${symbols.length} símbolos; --depth 2 para ver métodos)`);
   return { file: name, lines: lines.length, total: symbols.length, symbols: shown, text: text.join('\n') };
 }
+
+const MAX_SYMBOL_FILE_BYTES = 400_000;
+
+/** Every multi-line symbol of the index with its file lines and doc comment: what search ranks over. */
+export function symbolsOf(db, root) {
+  const rows = db.db.prepare("SELECT label, file, line, end_line FROM nodes WHERE end_line > line AND line IS NOT NULL AND file <> '' ORDER BY file, line").all();
+  const files = new Map();
+  const symbols = [];
+  for (const r of rows) {
+    if (r.label === path.basename(r.file) || r.file.endsWith(r.label)) continue;
+    let lines = files.get(r.file);
+    if (lines === undefined) {
+      const abs = path.join(root, r.file);
+      try { lines = fs.statSync(abs).size > MAX_SYMBOL_FILE_BYTES ? null : fs.readFileSync(abs, 'utf8').split('\n'); } catch { lines = null; }
+      files.set(r.file, lines);
+    }
+    if (lines) symbols.push({ ...r, lines, rawDoc: docAbove(lines, r.line) });
+  }
+  return symbols;
+}

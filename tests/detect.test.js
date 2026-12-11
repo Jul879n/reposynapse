@@ -22,15 +22,16 @@ const rels = (root, opts) => collectFiles(root, opts).map((f) => f.rel);
 test('extensiones → lang y orden determinista', () => {
   const root = project('langs', {
     '.git/HEAD': '', 'b.ts': '', 'a.js': '', 'c.jsx': '', 'd.mjs': '', 'e.cjs': '', 'f.mts': '', 'g.cts': '',
-    'h.tsx': '', 'i.py': '', 'j.php': '', 'Upper.PY': '', 'view.blade.php': '', 'README.md': '', 'x.go': '',
+    'h.tsx': '', 'i.py': '', 'j.php': '', 'Upper.PY': '', 'view.blade.php': '', 'README.md': '', 'x.go': '', 'notes.txt': '',
   });
   const got = collectFiles(root);
   assert.deepEqual(got.map((f) => [f.rel, f.lang]), [
-    ['Upper.PY', 'python'], ['a.js', 'javascript'], ['b.ts', 'typescript'], ['c.jsx', 'javascript'],
+    ['README.md', 'markdown'], ['Upper.PY', 'python'], ['a.js', 'javascript'], ['b.ts', 'typescript'], ['c.jsx', 'javascript'],
     ['d.mjs', 'javascript'], ['e.cjs', 'javascript'], ['f.mts', 'typescript'], ['g.cts', 'typescript'],
     ['h.tsx', 'tsx'], ['i.py', 'python'], ['j.php', 'php'],
+    ['x.go', 'go'],
   ]);
-  assert.equal(got[0].abs, path.join(fs.realpathSync(root), 'Upper.PY'));
+  assert.equal(got[1].abs, path.join(fs.realpathSync(root), 'Upper.PY'));
 });
 
 test('_SKIP_DIRS, venv con marcadores, sensibles y symlinks', () => {

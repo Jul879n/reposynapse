@@ -1,0 +1,6 @@
+{
+  "reposynapse": "../..",
+  "express": "~/Documents/herramientas/rsg-bench/repos/express",
+  "requests": "~/Documents/herramientas/rsg-bench/repos/requests",
+  "ky": "~/Documents/herramientas/rsg-bench/repos/ky"
+}
