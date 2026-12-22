@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { build } from '../src/pipeline.js';
 import { openIndex } from '../src/index-db.js';
-import { context } from '../src/context.js';
+import { context, searchReport } from '../src/context.js';
 
 const bin = fileURLToPath(new URL('../bin/reposynapse.js', import.meta.url));
 
@@ -22,6 +22,15 @@ test('context adjunta símbolos nombrados, archivos y resultados por concepto', 
     assert.match(await context(db, root, 'qué exporta src/service.ts'), /L5-17 Service \(export\)/);
     assert.match(await context(db, root, '¿cómo se agrega un producto al carrito?'), /fetch\("\/cart\/add"/);
     assert.equal(await context(db, root, 'hola'), '');
+    fs.writeFileSync(path.join(root, 'src/cart.js'), 'export function addToCart(item) {\n  return [item];\n}\n');
+    await build(root);
+    const fresh = openIndex(path.join(root, '.reposynapse'));
+    assert.equal((await searchReport(fresh, root, 'add cart')).matches[0].label, 'addToCart()');
+    assert.match((await searchReport(fresh, root, 'zzqx wwvk')).text, /sin coincidencias/);
+    assert.equal(await context(fresh, root, '¿cómo se agrega un producto al carrito?', { namedOnly: true }), '');
+    assert.match(await context(fresh, root, '¿qué hace agregarAlCarrito?', { namedOnly: true }), /export function agregarAlCarrito/);
+    assert.match(await context(fresh, root, 'revisa service.ts', { namedOnly: true }), /L5-17 Service \(export\)/);
+    fresh.close();
     db.close();
     const hook = (input) => execFileSync('node', [bin, 'context', '--hook'], { input: JSON.stringify(input), encoding: 'utf8' });
     assert.match(hook({ prompt: '¿qué hace agregarAlCarrito?', cwd: root }), /reposynapse[\s\S]*agregarAlCarrito/);
@@ -81,6 +90,70 @@ test('un mensaje que solo comparte alguna palabra con el código no adjunta nada
     assert.equal(await context(db, root, 'sí, corrígelo para que solo adjunte cuando sea clara la coincidencia'), '');
     assert.equal(await context(db, root, 'el uso es obligatorio o claude escoge cuando usar?'), '');
     assert.match(await context(db, root, '¿cómo calcula el rango la búsqueda en vivo (live search)?'), /liveSearchRango/);
+    db.close();
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('palabras como constructor o toString no rompen la búsqueda', async () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rsg-context-')));
+  try {
+    fs.writeFileSync(path.join(root, 'package.json'), '{}');
+    fs.writeFileSync(path.join(root, 'a.js'), '// Builds it in the constructor.\nexport function makeThing() {\n  return 1;\n}\n');
+    await build(root);
+    const db = openIndex(path.join(root, '.reposynapse'));
+    assert.equal((await searchReport(db, root, 'constructor toString make')).found, true);
+    await context(db, root, 'how does the constructor valueOf work?');
+    db.close();
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('several queries separated by | are answered together', async () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rsg-context-')));
+  try {
+    fs.writeFileSync(path.join(root, 'package.json'), '{}');
+    fs.writeFileSync(path.join(root, 'shop.js'), 'export function addToCart(item) {\n  return item;\n}\n\nexport function printInvoice(order) {\n  return order;\n}\n');
+    await build(root);
+    const db = openIndex(path.join(root, '.reposynapse'));
+    const labels = (await searchReport(db, root, 'add cart | print invoice')).matches.map((m) => m.label);
+    assert.deepEqual(labels.sort(), ['addToCart()', 'printInvoice()']);
+    db.close();
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('search can bring the code of the best hits, within a cap', async () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rsg-context-')));
+  try {
+    fs.writeFileSync(path.join(root, 'package.json'), '{}');
+    const long = Array.from({ length: 200 }, (_, i) => `  const step${i} = ${i};`).join('\n');
+    fs.writeFileSync(path.join(root, 'shop.js'), `export function addToCart(item) {\n  return item;\n}\n\nexport function printInvoice(order) {\n${long}\n  return order;\n}\n`);
+    await build(root);
+    const db = openIndex(path.join(root, '.reposynapse'));
+    const { text } = await searchReport(db, root, 'add cart | print invoice', { code: true });
+    assert.match(text, /== shop\.js:L1-3\nexport function addToCart/);
+    assert.match(text, /líneas más/);
+    assert.ok(text.length < 5000);
+    assert.doesNotMatch((await searchReport(db, root, 'add cart')).text, /==/);
+    db.close();
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('strict search, used by the hook, stays silent on messages that only share a word or two', async () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rsg-context-')));
+  try {
+    fs.writeFileSync(path.join(root, 'package.json'), '{}');
+    fs.writeFileSync(path.join(root, 'shop.js'), 'export function addToCart(item, quantity, price) {\n  return { item, quantity, price };\n}\n');
+    await build(root);
+    const db = openIndex(path.join(root, '.reposynapse'));
+    assert.equal((await searchReport(db, root, 'thanks, add that to the commit', { strict: true })).found, false);
+    assert.equal((await searchReport(db, root, 'where is the item quantity and price added to the cart', { strict: true })).found, true);
     db.close();
   } finally {
     fs.rmSync(root, { recursive: true, force: true });

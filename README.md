@@ -10,16 +10,19 @@ Requiere Node >= 22.13 (`node:sqlite`).
     reposynapse setup      # Claude Code: servidor MCP, hooks y mod; --agent cursor|gemini|codex para otros
     reposynapse doctor     # revisa la instalación
 
-Búsqueda por significado (opcional): `reposynapse setup --tde local` descarga un modelo local (~55 MB, por ahora solo macOS Intel; pesos CC BY-NC 4.0), `--tde <url>` usa un servidor propio (token en `REPOSYNAPSE_TDE_TOKEN`) y `--tde off` la desactiva.
+`setup` termina mostrando el resultado de `doctor`. Búsqueda por significado (opcional): `reposynapse config tde <off|local|url>` la cambia sin repetir `setup`; `reposynapse setup --tde local` descarga un modelo local (~55 MB, por ahora solo macOS Intel; pesos CC BY-NC 4.0), `--tde <url>` usa un servidor propio (token en `REPOSYNAPSE_TDE_TOKEN`) y `--tde off` la desactiva.
 
 `setup` respalda cada archivo que modifica en `~/.reposynapse/backup/` y `setup --undo` quita solo lo que agregó.
 
 ## Comandos
 
     reposynapse build [raíz]              # crea o refresca <raíz>/.reposynapse/index.db (solo reparsea lo que cambió)
+    reposynapse search "cart checkout"    # los símbolos más probables; varias consultas con "a | b" (--budget N)
     reposynapse query "cart checkout"     # símbolos por archivo con líneas y relaciones (--budget N, 800 tokens por defecto)
     reposynapse outline src/cart.ts       # símbolos de un archivo con sus rangos, sin leerlo entero
     reposynapse symbol addItem --refs     # solo el código de ese símbolo; --refs: quién lo usa y qué usa (--file F)
+    reposynapse symbol addItem Cart       # hasta 8 nombres (o addItem,Cart); con varias definiciones muestra la que no es de tests
+    reposynapse outline cart.ts           # basta el nombre del archivo si es único en el proyecto
     reposynapse path main.ts BaseSvc      # camino más corto entre dos símbolos
     reposynapse explain Cart              # un nodo y sus conexiones
     reposynapse report [--write]          # resumen del proyecto; --write guarda el informe completo
@@ -29,7 +32,7 @@ Búsqueda por significado (opcional): `reposynapse setup --tde local` descarga u
     reposynapse impact addItem            # quién depende de un símbolo, de forma transitiva
     reposynapse tests addItem             # tests relacionados
     reposynapse history addItem           # commits que tocaron ese símbolo
-    reposynapse stats                     # qué adjuntó el hook y cuánto se usó después
+    reposynapse stats                     # qué adjuntó el hook, cuánto se usó y cuántas veces se llamó search/symbol/outline
     reposynapse triage "¿cómo funciona el carrito?"  # ruta index|llm: ¿alcanza el índice o hace falta un LLM/web?
     reposynapse dupes [--threshold 0.9]   # pares casi duplicados entre commits recientes y símbolos (máx. 20)
     reposynapse risk [archivo...]         # riesgo de cambio low|medium|high (zonas sensibles, dependientes, tests); sin argumentos usa git diff HEAD; el hook note avisa si un archivo editado es high
@@ -39,11 +42,11 @@ Búsqueda por significado (opcional): `reposynapse setup --tde local` descarga u
     reposynapse recall "<pregunta>"       # los 3 resúmenes más cercanos; al abrir sesión se avisa cuántos hay
     reposynapse query "cart" --all        # busca también en los repos de .reposynapse/links.json ({"repos": ["../otro"]})
 
-Sin `--out`, las consultas buscan el índice subiendo desde el directorio actual. `--json` da salida estable para scripts. `reposynapse --help` lista todas las opciones y códigos de salida.
+No hace falta `build` antes: sin `--out`, `search`, `symbol`, `query`, `path` y `explain` buscan el índice subiendo desde el directorio actual y lo crean o actualizan si falta o está atrasado (el aviso va a stderr). `--json` da salida estable para scripts. `reposynapse --help` muestra lo esencial y `reposynapse help --all` todas las opciones y códigos de salida.
 
 ## Servidor MCP
 
-Cuatro herramientas: `search`, `outline`, `symbol`, `path`. Antes de responder reindexa si algún archivo cambió (revisa como mucho cada 20 s), en un proceso aparte para no retener memoria. Nunca indexa `$HOME` ni `/`; `REPOSYNAPSE_ROOT` fija la raíz.
+Una sola herramienta, `search`, para que su esquema pese poco en cada turno: `q` acepta palabras clave en inglés (varias consultas separadas por `|`; devuelve el código de las mejores coincidencias), nombres de símbolos (`a,b`: su código y dónde se usan) o la ruta de un archivo (su estructura). `outline`, `symbol`, `path` y el resto siguen en la CLI. Antes de responder reindexa si algún archivo cambió (revisa como mucho cada 20 s), en un proceso aparte para no retener memoria. Nunca indexa `$HOME` ni `/`; `REPOSYNAPSE_ROOT` fija la raíz.
 
 ## Hook de contexto (responder en un turno)
 
@@ -55,16 +58,19 @@ Cuatro herramientas: `search`, `outline`, `symbol`, `path`. Antes de responder r
 
 Medido contra Claude Code solo con sus herramientas (Sonnet, 12 preguntas × 2): −50 % tokens, −34 % tiempo, −40 % costo. La ventaja varía: en preguntas que no se usaron para ajustar el buscador va de −39 % a −6 % en tokens, y algunas respuestas traen menos detalle.
 
+Con `--named-only` el hook solo adjunta cuando la pregunta nombra un archivo (basta su nombre si es único) o un símbolo; las preguntas por concepto quedan para `search`.
+
 Seguridad y ahorro:
 
 - Lo que parece una clave escrita en el código se oculta antes de entregarlo.
+- El mod `read-guard` trata como código TS/JS, Python, PHP, Go, Rust, Swift, Java y C#.
 - `REPOSYNAPSE_HOOK_DIRS="$HOME/dev:$HOME/Documents"` limita el hook a proyectos dentro de esas carpetas.
 - No repite código ya adjuntado en la conversación. Registra el mismo comando también como hook `PreCompact`, para que lo vuelva a enviar tras compactar.
 - Las herramientas MCP solo leen archivos del proyecto donde se abrió la sesión.
 
 ## Búsqueda por significado (opcional)
 
-Con un servidor [tde](https://github.com/Jul879n/typed-decision-engine) la búsqueda combina palabras y significado, así una pregunta en español encuentra nombres en inglés que no comparten letras. Se usa, en este orden: `REPOSYNAPSE_TDE=<url>` (token en `REPOSYNAPSE_TDE_TOKEN`), lo elegido con `setup --tde`, la `url` de `~/.tde/config.json`, o un tde instalado en `~/.tde/models/`. Sin ninguno, o si no responde, la búsqueda es solo por palabras. **El nombre, la firma y el comentario de cada símbolo, y las preguntas, se envían a ese servidor** (con las claves ocultas); `REPOSYNAPSE_TDE=off` lo desactiva. `triage`, `dupes`, `remember` y `recall` usan el mismo servidor (texto con las claves ocultas, lotes de hasta 64); sin él comparan por palabras.
+Con un servidor [tde](https://github.com/Jul879n/typed-decision-engine) la búsqueda combina palabras y significado, así una pregunta en español encuentra nombres en inglés que no comparten letras. Está **apagada salvo que la configures**: `reposynapse config tde local` usa un tde instalado en `~/.tde/models/` y no envía nada fuera del equipo; `reposynapse config tde <url>` usa ese servidor (token en `REPOSYNAPSE_TDE_TOKEN`); `REPOSYNAPSE_TDE` manda sobre lo configurado. Apagada, o si no responde, la búsqueda es solo por palabras. **Con una URL, el nombre, la firma y el comentario de cada símbolo, y las preguntas, se envían a ese servidor** (con las claves ocultas); `REPOSYNAPSE_TDE=off` lo desactiva. `triage`, `dupes`, `remember` y `recall` usan el mismo servidor (texto con las claves ocultas, lotes de hasta 64); sin él comparan por palabras.
 
 **Aprende de tu uso**: cuando el agente abre un archivo poco después de una pregunta, reposynapse asocia esa pregunta con el archivo (en `.reposynapse/learned.json`, solo en esta máquina) y la próxima vez parecida lo sube en el ranking. No modifica el modelo.
 

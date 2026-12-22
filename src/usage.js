@@ -18,6 +18,11 @@ export function record(outDir, event) {
   } catch { /* statistics never get in the way */ }
 }
 
+/** Counts one use of search, symbol or outline, only for projects that have an index. */
+export function countCall(outDir, tool) {
+  if (fs.existsSync(path.join(outDir, 'index.db'))) record(outDir, { type: 'call', tool });
+}
+
 function events(outDir) {
   let text = '';
   try { text = fs.readFileSync(statsFile(outDir), 'utf8'); } catch { return []; }
@@ -28,7 +33,10 @@ export function summary(outDir) {
   const all = events(outDir);
   const attach = all.map((e, i) => ({ ...e, i })).filter((e) => e.type === 'attach');
   const used = attach.filter((a) => all.slice(a.i + 1).some((e) => e.type === 'use' && e.session === a.session && a.files.includes(e.file)));
+  const calls = { search: 0, symbol: 0, outline: 0 };
+  for (const e of all) if (e.type === 'call' && Object.hasOwn(calls, e.tool)) calls[e.tool]++;
   return {
+    calls,
     attachments: attach.length,
     used: used.length,
     avgChars: attach.length ? Math.round(attach.reduce((n, a) => n + a.chars, 0) / attach.length) : 0,

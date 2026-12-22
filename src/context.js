@@ -3,10 +3,11 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import path from 'node:path';
-import { outline, symbolsOf } from './outline.js';
+import { outline, symbolsOf, docAbove, resolveFile } from './outline.js';
 import { semanticRank } from './semantic.js';
 import { symbol } from './symbol.js';
 import { redact } from './redact.js';
+import { bm25Rank, tokens } from './bm25.js';
 
 // Sobre ~10 000 caracteres Claude Code guarda la salida del hook en un archivo y el modelo gasta un turno en leerlo.
 const MAX_CHARS = 9500;
@@ -27,6 +28,13 @@ const SYNONYMS = Object.fromEntries(VOCABULARY.split('|').map((e) => {
   return [es, en.split(',')];
 }));
 
+
+for (const [w, alts] of [['reply', ['response']], ['answer', ['response']], ['throw', ['raise', 'error']], ['exception', ['error', 'raise']], ['fail', ['error']], ['size', ['length', 'len']], ['sized', ['size', 'maxsize']], ['attach', ['add', 'file']], ['retry', ['retry', 'again']], ['give', ['raise', 'stop']], ['remove', ['delete', 'strip']], ['password', ['auth']], ['forward', ['redirect', 'proxy']], ['follow', ['redirect', 'resolve']], ['read', ['load', 'get']], ['save', ['write', 'store']], ['check', ['verify', 'valid']], ['stop', ['abort', 'cancel']], ['wait', ['delay', 'timeout']], ['send', ['request', 'dispatch']], ['parse', ['decode', 'read']], ['build', ['create', 'prepare']], ['choose', ['select', 'pick']], ['combine', ['merge', 'join']], ['limit', ['max']], ['setting', ['config', 'option']]]) if (!Object.hasOwn(SYNONYMS, w)) SYNONYMS[w] = alts;
+// Extra filler for the whole-word ranking; `STOP` alone is tuned for substring matching.
+const WORD_STOP = new Set([...STOP, 'when', 'are', 'can', 'its']);
+// Own keys only: "constructor" or "toString" are ordinary words in a query.
+const synonymsOf = (w) => [w, w.replace(/s$/, ''), w.replace(/es$/, '')].filter((k) => Object.hasOwn(SYNONYMS, k)).map((k) => SYNONYMS[k])[0] ?? [];
+
 const plain = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const stem = (w) => (w.length > 5 ? w.slice(0, 5) : w.replace(/s$/, ''));
 
@@ -35,10 +43,19 @@ function termsOf(prompt) {
   const groups = new Map();
   for (const w of words) {
     if (STOP.has(w) || Object.hasOwn(LANGS, w)) continue;
-    const alts = [stem(w), ...(SYNONYMS[w] ?? SYNONYMS[w.replace(/s$/, '')] ?? SYNONYMS[w.replace(/es$/, '')] ?? [])];
+    const alts = [stem(w), ...synonymsOf(w)];
     groups.set(alts[0], [...new Set(alts)]);
   }
   return [...groups.values()];
+}
+
+/** The words of a prompt as typed (camelCase kept), without filler, each followed by its synonyms. */
+function wordGroups(prompt) {
+  const words = prompt.normalize('NFD').replace(/\p{M}/gu, '').match(/[A-Za-z][A-Za-z0-9]+/g) ?? [];
+  return words.flatMap((w) => {
+    const low = w.toLowerCase();
+    return WORD_STOP.has(low) || Object.hasOwn(LANGS, low) ? [] : [[w, ...synonymsOf(low)]];
+  });
 }
 
 /** Identificadores escritos tal cual en la pregunta (snake_case, camelCase o `nombre()`) que existen en el índice. */
@@ -50,6 +67,8 @@ function namedSymbols(db, prompt) {
 }
 
 const isTestFile = (file, prompt) => /(^|\/)(tests?|__tests__|spec|fixtures)\//.test(file) && !/\btest|prueba/i.test(prompt);
+
+const ASKS_DOCS = /\b(readme|markdown|docs?|documentaci[oó]n|changelog|gu[ií]a)\b/i;
 
 /** Símbolos ordenados por cuánto de la pregunta aparece en su nombre, comentario, ruta y cuerpo. */
 function rank(symbols, terms, lang, prompt, weights) {
@@ -72,7 +91,7 @@ function rank(symbols, terms, lang, prompt, weights) {
     d.nameHits = terms.filter((alts) => has(d.name, alts)).length;
   }
   // Docs explain, code answers: they only take part when the question is about them.
-  const askedForDocs = /\b(readme|markdown|docs?|documentaci[oó]n|changelog|gu[ií]a)\b/i.test(prompt);
+  const askedForDocs = ASKS_DOCS.test(prompt);
   const isDoc = (d) => d.path.endsWith('.md');
   const eligible = docs.filter((d) => askedForDocs || !isDoc(d));
   const found = eligible.filter((d) => d.hits >= Math.min(2, terms.length)).sort((a, b) => (askedForDocs ? isDoc(b) - isDoc(a) : 0) || b.score - a.score);
@@ -84,28 +103,34 @@ const RRF_K = 10;
 // How far the closest symbol must stand out from the tenth to count as a match on meaning alone.
 const SEMANTIC_MARGIN = 0.06;
 
-function fuse(keyword, semantic, docs, prompt) {
-  const key = (d) => `${d.file}:${d.line}:${d.label}`;
-  const byKey = new Map(docs.map((d) => [key(d), d]));
+function fuse(lists, prompt) {
   const votes = new Map();
-  const vote = (d, i) => votes.set(d, (votes.get(d) ?? 0) + 1 / (RRF_K + i));
-  keyword.slice(0, 40).forEach(vote);
-  semantic.map((s) => byKey.get(key(s))).filter(Boolean)
-    .sort((a, b) => isTestFile(a.path, prompt) - isTestFile(b.path, prompt))
-    .forEach(vote);
-  return [...votes].sort((a, b) => b[1] - a[1]).map(([d]) => d);
+  for (const list of lists) list.slice(0, 40).forEach((d, i) => votes.set(d, (votes.get(d) ?? 0) + 1 / (RRF_K + i)));
+  const askedForDocs = ASKS_DOCS.test(prompt);
+  return [...votes].sort((a, b) => (askedForDocs ? b[0].path.endsWith('.md') - a[0].path.endsWith('.md') : 0) || b[1] - a[1]).map(([d]) => d);
 }
 
 const standsOut = (semantic) => semantic.length > 1 && semantic[0].sim - semantic[Math.min(9, semantic.length - 1)].sim >= SEMANTIC_MARGIN;
 
+/** The three rankings of a prompt, fused: substring keywords, whole words (BM25) and, with a tde client, meaning. */
+function ranking(db, root, prompt, terms, semantic, { weights, oneLiners } = {}) {
+  const { found, idf, docs } = rank(symbolsOf(db, root, { oneLiners }), terms, langIn(prompt), prompt, weights);
+  const key = (d) => `${d.file}:${d.line}:${d.label}`;
+  const byKey = new Map(docs.map((d) => [key(d), d]));
+  const meaning = semantic.map((s) => byKey.get(key(s))).filter(Boolean)
+    .sort((a, b) => isTestFile(a.path, prompt) - isTestFile(b.path, prompt));
+  const keyword = terms.length >= 2 ? found : [];
+  return { keyword: found, fused: fuse([keyword, bm25Rank(docs, wordGroups(prompt).flat()), meaning], prompt), idf, docs };
+}
+
 /** Keyword ranking, fused with meaning when a tde client is available. */
-async function search(db, root, prompt, { tde, outDir, weights, session } = {}) {
+async function search(db, root, prompt, { tde, outDir, weights, session, oneLiners } = {}) {
   const terms = termsOf(prompt);
   const semantic = tde ? await semanticRank(outDir, tde, prompt, 40, { session }) : [];
-  if (terms.length < 2 && !semantic.length) return { found: [], clear: false, terms, idf: [] };
-  const { found, idf, docs } = rank(symbolsOf(db, root), terms, langIn(prompt), prompt, weights);
-  const clear = (terms.length >= 2 && isClear(found, terms)) || standsOut(semantic);
-  return { found: semantic.length ? fuse(terms.length >= 2 ? found : [], semantic, docs, prompt) : found, clear, terms, idf };
+  if (!terms.length && !semantic.length) return { found: [], clear: false, terms, idf: [] };
+  const { keyword, fused, idf } = ranking(db, root, prompt, terms, semantic, { weights, oneLiners });
+  const clear = (terms.length >= 2 && isClear(keyword, terms)) || standsOut(semantic);
+  return { found: fused, clear, terms, idf };
 }
 
 /** Líneas de los mejores candidatos donde coinciden dos o más términos: las llamadas que hacen el trabajo, aunque estén
@@ -180,20 +205,122 @@ export async function locate(db, root, prompt, options) {
   return (await search(db, root, prompt, options)).found;
 }
 
-/** Top matches fusing keywords and meaning, as a short block for `search`. Empty when meaning adds nothing (no tde or no vectors). */
-export async function bestMatches(db, root, prompt, { tde, outDir } = {}) {
-  if (!tde) return '';
-  const semantic = await semanticRank(outDir, tde, prompt);
-  if (!semantic.length) return '';
-  const terms = termsOf(prompt);
-  const { found, docs } = rank(symbolsOf(db, root), terms, langIn(prompt), prompt);
-  const top = fuse(terms.length >= 2 ? found : [], semantic, docs, prompt).slice(0, 5);
-  return ['Mejores coincidencias (palabras + significado):', ...top.map((d) => `  ${d.file}:L${d.line}-${d.end_line} ${d.label}`)].join('\n');
+const MAX_REPORTED = 12;
+const MAX_REPORTED_SEVERAL = 15;
+const MAX_QUERIES = 4;
+const MAX_BODIES = 7;
+const MAX_HIT_LINES = 32;
+const MAX_CODE_CHARS = 4000;
+// Unasked code (the prompt hook) needs a hit sharing this many words of the message, and this share of them.
+const STRICT_WORDS = 4;
+const STRICT_SHARE = 0.4;
+const NO_MATCHES = 'sin coincidencias; usa palabras clave en inglés como aparecerían en el código, o el nombre exacto con symbol';
+
+/** Named symbols as ranking entries, including the one-line ones that `symbolsOf` leaves out. */
+function namedEntries(db, root, prompt) {
+  const stmt = db.db.prepare('SELECT label, file, line, end_line FROM nodes WHERE label IN (?, ?, ?, ?) AND end_line IS NOT NULL');
+  return namedSymbols(db, prompt).flatMap((n) => stmt.all(n, `${n}()`, `.${n}()`, `.${n}`)).flatMap((r) => {
+    try {
+      const lines = fs.readFileSync(path.join(root, r.file), 'utf8').split('\n');
+      return [{ ...r, lines, rawDoc: docAbove(lines, r.line), named: true }];
+    } catch {
+      return [];
+    }
+  });
+}
+
+/** The ranked symbols of one query: the named ones first, then those sharing enough words with it. */
+async function candidates(db, root, query, { tde, outDir }) {
+  const groups = new Map(wordGroups(query).map(([w, ...alts]) => [w.toLowerCase(), [w, ...alts].flatMap(tokens)]));
+  const needed = Math.min(2, groups.size);
+  const relevant = (d) => {
+    const have = new Set(tokens(`${d.label} ${d.file} ${d.rawDoc} ${d.lines.slice(d.line - 1, d.end_line).join('\n')}`));
+    const name = tokens(d.label);
+    // A symbol whose whole name is a query word is relevant on its own (`redact` for "redact secrets").
+    if (name.length === 1 && [...groups.values()].some((alts) => alts.includes(name[0]))) return true;
+    return [...groups.values()].filter((alts) => alts.some((t) => have.has(t))).length >= needed;
+  };
+  const hits = [...namedEntries(db, root, query), ...(await search(db, root, query, { tde, outDir, oneLiners: true })).found].filter((d) => d.named || relevant(d));
+  /** Whether some top hit is clearly about the message, not just sharing a word or two with it. */
+  const strong = hits.slice(0, 5).some((d) => {
+    if (d.named) return true;
+    const have = new Set(tokens(`${d.label} ${d.file} ${d.rawDoc} ${d.lines.slice(d.line - 1, d.end_line).join('\n')}`));
+    const covered = [...groups.values()].filter((alts) => alts.some((t) => have.has(t))).length;
+    return covered >= STRICT_WORDS && covered >= STRICT_SHARE * groups.size;
+  });
+  return { hits, strong };
+}
+
+/** Takes turns between the lists, so the best hits of every query make it in. */
+function interleave(lists, max) {
+  const seen = new Set();
+  const picked = [];
+  for (let i = 0; picked.length < max && lists.some((l) => i < l.length); i++) {
+    for (const d of lists.map((l) => l[i]).filter(Boolean)) {
+      const key = `${d.file}:${d.line}:${d.label}`;
+      if (!seen.has(key) && picked.length < max) picked.push(d);
+      seen.add(key);
+    }
+  }
+  return picked;
+}
+
+/** The source of the best hits that fit, so the answer does not need a second call. */
+function bodies(picked) {
+  const shown = [];
+  const out = [];
+  let size = 0;
+  for (const d of picked) {
+    if (shown.length === MAX_BODIES) break;
+    // A hit holding or inside one already shown adds nothing.
+    if (shown.some((s) => s.file === d.file && s.line <= d.end_line && d.line <= s.end_line)) continue;
+    // A long docstring would take the room of the code itself: only its first line stays.
+    const source = d.lines.slice(d.line - 1, d.end_line).join('\n')
+      .replace(/("""|''')\s*([^\n]*?)[ \t]*\n[\s\S]*?\1/g, '$1$2 …$1');
+    const rows = source.split('\n');
+    const more = rows.length > MAX_HIT_LINES ? `\n… (${rows.length - MAX_HIT_LINES} líneas más)` : '';
+    const block = redact(`== ${d.file}:L${d.line}-${d.end_line}\n${rows.slice(0, MAX_HIT_LINES).join('\n')}${more}`);
+    if (size + block.length > MAX_CODE_CHARS) continue;
+    shown.push(d);
+    out.push(block);
+    size += block.length;
+  }
+  return out;
+}
+
+/** searchReport(db, root, prompt, {tde, outDir, budget, code}) -> {found, matches: [{file, line, end_line, label}], text}
+ *  `prompt` may hold several queries separated by `|`. */
+export async function searchReport(db, root, prompt, { tde, outDir, budget, code = false, strict = false } = {}) {
+  const queries = prompt.split('|').map((q) => q.trim()).filter(Boolean).slice(0, MAX_QUERIES);
+  const several = queries.length > 1;
+  const lists = [];
+  // In series: each search may refresh the same vector table.
+  for (const q of queries) lists.push(await candidates(db, root, q, { tde, outDir }));
+  if (strict && !lists.some((l) => l.strong)) return { found: false, matches: [], text: '' };
+  const picked = interleave(lists.map((l) => l.hits), several ? MAX_REPORTED_SEVERAL : MAX_REPORTED);
+  budget ??= several ? 900 : 450;
+  const head = `q: ${prompt}`;
+  const byFile = new Map(); // file -> rows, in order of first appearance
+  let size = head.length;
+  const matches = [];
+  for (const d of picked) {
+    const about = (d.rawDoc || d.lines[d.line - 1].trim()).slice(0, 70);
+    const row = redact(`  L${d.line}-${d.end_line} ${d.label} — ${about}`);
+    const cost = row.length + 1 + (byFile.has(d.file) ? 0 : d.file.length + 1);
+    if (size + cost > budget * 4) break;
+    if (!byFile.has(d.file)) byFile.set(d.file, []);
+    byFile.get(d.file).push(row);
+    size += cost;
+    matches.push({ file: d.file, line: d.line, end_line: d.end_line, label: d.label });
+  }
+  const out = [head, ...[...byFile].flatMap(([file, rows]) => [file, ...rows])];
+  if (code) out.push(...bodies(picked.slice(0, matches.length)));
+  return { found: matches.length > 0, matches, text: matches.length ? out.join('\n') : `${redact(head)}\n${NO_MATCHES}` };
 }
 
 /** context(db, root, prompt, {seen}) -> texto con el código relevante, o '' si no hay nada claro que adjuntar.
  *  `seen` (Set) recuerda lo ya entregado en la conversación: se menciona en una línea en vez de repetirlo. */
-export async function context(db, root, prompt, { seen, tde, outDir, rerank, weights, session } = {}) {
+export async function context(db, root, prompt, { seen, tde, outDir, rerank, weights, session, namedOnly = false } = {}) {
   if (!prompt || prompt.length > MAX_PROMPT) return '';
   const parts = [];
   let size = 0;
@@ -208,13 +335,19 @@ export async function context(db, root, prompt, { seen, tde, outDir, rerank, wei
   };
 
   for (const file of new Set(prompt.match(CODE_EXT) ?? [])) {
-    const abs = path.resolve(root, file);
-    if (abs.startsWith(root + path.sep) && fs.existsSync(abs)) add((await outline(abs, { name: file, index: { db, root } })).text);
+    let name = file;
+    if (!fs.existsSync(path.resolve(root, name))) {
+      const found = resolveFile(db, root, name);
+      if (Array.isArray(found)) continue; // unknown or ambiguous name
+      name = found;
+    }
+    const abs = path.resolve(root, name);
+    if (abs.startsWith(root + path.sep)) add((await outline(abs, { name, index: { db, root } })).text);
   }
   const named = namedSymbols(db, prompt);
   for (const name of named) add((await symbol(db, root, name, { callers: true })).text, { force: !size });
   // Pregunta sobre un concepto: sin archivo ni símbolo nombrado se busca en el código.
-  if (!parts.length) {
+  if (!parts.length && !namedOnly) {
     const lang = langIn(prompt);
     let { found, clear, terms, idf } = await search(db, root, prompt, { tde, outDir, weights, session });
     let reranked = false;

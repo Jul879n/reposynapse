@@ -18,19 +18,14 @@ const BIN = fileURLToPath(new URL('../bin/reposynapse.js', import.meta.url));
 const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
 const str = { type: 'string' };
-const int = { type: 'integer' };
 // alwaysLoad: son 4 esquemas chicos; diferirlos le cuesta a Claude Code un turno de ToolSearch en cada sesión.
 const tool = (name, description, properties, required) => ({
   name, description, inputSchema: { type: 'object', properties, required }, _meta: { 'anthropic/alwaysLoad': true },
 });
-const MCP_BUDGET = 450;
-const INSTRUCTIONS = 'Para leer código TS/JS/Python/PHP usa estas herramientas antes que Grep o Read: symbol si ya sabes el nombre (pide todos los que necesites en una sola llamada: name="a,b,c"; la respuesta ya trae las líneas donde se usa o registra), search si no, outline para ver un archivo (marca los exportados y qué hace cada uno). Su salida ya trae el código y las líneas: no lo verifiques con Grep ni vuelvas a leerlo.';
-// Descripciones cortas: cada esquema cuesta tokens en cada turno.
+const INSTRUCTIONS = 'Para leer código usa search antes que Grep o Read y responde con el código que devuelve, sin verificarlo. Si la sesión se abrió fuera del proyecto, pasa su carpeta en dir.';
+// Una sola herramienta: su esquema se reenvía en cada turno.
 export const TOOLS = [
-  tool('search', 'Busca código por nombre o concepto; devuelve símbolos por archivo con líneas y relaciones.', { q: str, budget: int }, ['q']),
-  tool('outline', 'Símbolos de un archivo con rangos de línea, sin leerlo entero.', { file: str, depth: int }, ['file']),
-  tool('symbol', 'Código de funciones, clases o métodos (name admite varios separados por coma); incluye las líneas donde se usan; refs agrega sus conexiones.', { name: str, file: str, refs: { type: 'boolean' } }, ['name']),
-  tool('path', 'Camino más corto entre dos símbolos.', { from: str, to: str }, ['from', 'to']),
+  tool('search', 'Código del proyecto. q: palabras clave en inglés (varias consultas con |), nombres de símbolos (a,b) o la ruta de un archivo para ver su estructura.', { q: str, dir: str }, ['q']),
 ];
 
 const open = new Map(); // root -> {db, mtime}; el orden de inserción es el de uso
@@ -53,9 +48,7 @@ function rebuild(root, vendor) {
 async function indexOf(root) {
   const outDir = path.join(root, DEFAULT_OUT_DIR);
   const file = path.join(outDir, 'index.db');
-  const [{ openIndex, filesSig }, { collectFiles }, { MANIFEST_EXTRA_LANG }] = await Promise.all([
-    import('./index-db.js'), import('./detect.js'), import('./manifest.js'),
-  ]);
+  const [{ openIndex }, { isStale }] = await Promise.all([import('./index-db.js'), import('./fresh.js')]);
   const mtime = () => { try { return fs.statSync(file).mtimeMs; } catch { return null; } };
   const get = () => {
     let e = open.get(root);
@@ -74,8 +67,7 @@ async function indexOf(root) {
   let db = null;
   try { db = get(); } catch { /* sin índice o de un esquema anterior */ }
   const vendor = db?.meta.vendor !== '0';
-  const sig = () => filesSig(collectFiles(root, { extraLang: { '.json': 'json', ...MANIFEST_EXTRA_LANG }, vendor, maxBytes: 1_000_000 }));
-  if (!db || db.meta.files_sig !== sig()) {
+  if (isStale(root, db)) {
     try {
       await rebuild(root, vendor);
     } catch (e) {
@@ -106,23 +98,46 @@ function insideSession(file) {
   return abs;
 }
 
+const count = async (root, tool) => (await import('./usage.js')).countCall(path.join(root, DEFAULT_OUT_DIR), tool);
+
+/** Project the call is about: the one holding `dir`, else the session's. */
+function projectRoot(dir) {
+  try {
+    return dir ? findProjectRoot(insideSession(dir)) : baseRoot();
+  } catch (e) {
+    e.message += '; pasa la carpeta del proyecto en "dir"';
+    throw e;
+  }
+}
+
+const FILE_QUERY = /^[^\s|,]+\.(?:tsx?|jsx?|mjs|cjs|py|php)$/;
+const NAME = /^[\w$.]+$/;
+
+/** `q` as a list of symbol names: an explicit list, or a single word that is a symbol. */
+function symbolNames(db, q) {
+  const names = q.split(',').map((n) => n.trim()).filter(Boolean);
+  if (!names.length || !names.every((n) => NAME.test(n))) return null;
+  if (names.length > 1) return names;
+  const [n] = names;
+  const hit = db.db.prepare('SELECT 1 FROM nodes WHERE label IN (?, ?, ?, ?) AND end_line IS NOT NULL').get(n, `${n}()`, `.${n}()`, `.${n}`);
+  return hit ? names : null;
+}
+
 async function call(name, args) {
   switch (name) {
     case 'search': {
       need(args, 'q');
-      const root = baseRoot();
+      const root = projectRoot(args.dir);
       const db = await indexOf(root);
-      const [{ query }, { bestMatches }, { tdeClient }] = await Promise.all([import('./query.js'), import('./context.js'), import('./semantic.js')]);
-      const best = await bestMatches(db, root, args.q, { tde: tdeClient(), outDir: path.join(root, DEFAULT_OUT_DIR) });
-      // En MCP cada resultado queda en el contexto el resto de la sesión: presupuesto menor que en la CLI.
-      const { text } = query(db, args.q, { budget: args.budget > 0 ? args.budget : MCP_BUDGET });
-      return best ? `${best}\n\n${text}` : text;
-    }
-    case 'path': {
-      need(args, 'from', 'to');
-      const db = await indexOf(baseRoot());
-      const { findPath } = await import('./query.js');
-      return findPath(db, args.from, args.to).text;
+      if (FILE_QUERY.test(args.q)) {
+        const { resolveFile } = await import('./outline.js');
+        const found = fs.existsSync(path.resolve(root, args.q)) ? args.q : resolveFile(db, root, args.q);
+        if (typeof found === 'string') return call('outline', { file: path.resolve(root, found) });
+      }
+      if (symbolNames(db, args.q)) return call('symbol', { name: args.q, dir: args.dir });
+      await count(root, 'search');
+      const [{ searchReport }, { tdeClient }] = await Promise.all([import('./context.js'), import('./semantic.js')]);
+      return (await searchReport(db, root, args.q, { tde: tdeClient(), outDir: path.join(root, DEFAULT_OUT_DIR), code: true })).text;
     }
     case 'outline': {
       need(args, 'file');
@@ -132,19 +147,29 @@ async function call(name, args) {
         const root = findProjectRoot(path.dirname(abs));
         index = { root, db: await indexOf(root) };
       } catch { /* sin proyecto o sin índice: se parsea el archivo */ }
-      const { outline } = await import('./outline.js');
-      return (await outline(abs, { depth: args.depth > 0 ? args.depth : undefined, name: args.file, index })).text;
+      const { outline, resolveFile } = await import('./outline.js');
+      let target = abs;
+      let shown = args.file;
+      if (!fs.existsSync(abs)) {
+        const root = baseRoot();
+        index = { root, db: await indexOf(root) };
+        const found = resolveFile(index.db, root, args.file);
+        if (Array.isArray(found)) {
+          throw new Error(found.length ? `varios archivos terminan en ${args.file}:\n  ${found.join('\n  ')}` : `no existe ${args.file}; prueba reposynapse search`);
+        }
+        target = insideSession(path.join(root, found));
+        shown = found;
+      }
+      if (index) await count(index.root, 'outline');
+      return (await outline(target, { depth: args.depth > 0 ? args.depth : undefined, name: shown, index })).text;
     }
     case 'symbol': {
       need(args, 'name');
-      const root = args.file && path.isAbsolute(args.file) ? findProjectRoot(path.dirname(insideSession(args.file))) : baseRoot();
+      const root = args.file && path.isAbsolute(args.file) ? findProjectRoot(path.dirname(insideSession(args.file))) : projectRoot(args.dir);
       const db = await indexOf(root);
-      const { symbol } = await import('./symbol.js');
-      const parts = [];
-      for (const name of args.name.split(',').map((n) => n.trim()).filter(Boolean).slice(0, 8)) {
-        parts.push((await symbol(db, root, name, { file: args.file, refs: !!args.refs, callers: true })).text);
-      }
-      return parts.join('\n\n');
+      await count(root, 'symbol');
+      const { symbolsReport } = await import('./symbol.js');
+      return (await symbolsReport(db, root, args.name.split(','), { file: args.file, refs: !!args.refs, callers: true })).text;
     }
     default:
       throw new Error(`herramienta desconocida: ${name}`);

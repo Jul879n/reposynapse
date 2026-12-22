@@ -6,8 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { build } from './pipeline.js';
 import { openIndex } from './index-db.js';
-import { context, locate } from './context.js';
-import { scoreNodes, queryTerms } from './query.js';
+import { context, locate, searchReport } from './context.js';
 import { indexVectors } from './semantic.js';
 import { DEFAULT_OUT_DIR } from './out-dir.js';
 
@@ -23,14 +22,11 @@ function exists(db, { file, symbol }) {
 async function ask(db, root, { q, expect }, options) {
   const text = await context(db, root, q, options);
   const ranked = (await locate(db, root, q, options)).slice(0, 5);
-  const query = scoreNodes(db, queryTerms(q)).ranked.slice(0, 5).map(([, id]) => {
-    const n = db.node(id);
-    return { file: n.source_file, label: n.label };
-  });
+  const found = (await searchReport(db, root, q, options)).matches.slice(0, 5);
   return {
     recall1: ranked.slice(0, 1).some((r) => matches(r, expect)),
     recall5: ranked.some((r) => matches(r, expect)),
-    query5: query.some((r) => matches(r, expect)),
+    search5: found.some((r) => matches(r, expect)),
     attached: text !== '',
     correct: expect.some((e) => text.includes(e.file) && (!e.symbol || text.includes(bare(e.symbol)))),
     chars: text.length,
@@ -46,7 +42,7 @@ function summarize(results) {
     questions: positives.length,
     recall1: share(positives, 'recall1'),
     recall5: share(positives, 'recall5'),
-    query5: share(positives, 'query5'),
+    search5: share(positives, 'search5'),
     attached: share(positives, 'attached'),
     correct: share(positives, 'correct'),
     avgChars: attached.length ? Math.round(attached.reduce((n, r) => n + r.chars, 0) / attached.length) : 0,
@@ -88,7 +84,7 @@ export async function evaluate(target, { tde } = {}) {
 const pct = (n) => `${Math.round(n * 100)} %`;
 const COLUMNS = [
   ['questions', (s) => s.questions], ['recall@1', (s) => pct(s.recall1)], ['recall@5', (s) => pct(s.recall5)],
-  ['query@5', (s) => pct(s.query5)], ['attached', (s) => pct(s.attached)], ['correct', (s) => pct(s.correct)],
+  ['search@5', (s) => pct(s.search5)], ['attached', (s) => pct(s.attached)], ['correct', (s) => pct(s.correct)],
   ['chars', (s) => s.avgChars], ['irrelevant', (s) => (s.negatives ? `${pct(s.irrelevant)} of ${s.negatives}` : '-')],
 ];
 

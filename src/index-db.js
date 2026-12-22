@@ -256,7 +256,7 @@ function attrsOf(r, names) {
 export function openIndex(outDir) {
   const file = path.join(outDir, 'index.db');
   const fail = (message) => Object.assign(new Error(message), { exitCode: 4 });
-  if (!fs.existsSync(file)) throw fail(`no se encontró ${file}; ejecuta "reposynapse build" primero`);
+  if (!fs.existsSync(file)) throw fail(`no se encontró ${file}; ejecuta: reposynapse build ${path.dirname(path.resolve(outDir))}`);
   let db;
   try {
     db = new DatabaseSync(file, { readOnly: true });
@@ -265,6 +265,6 @@ export function openIndex(outDir) {
     return g;
   } catch (e) {
     try { db?.close(); } catch { /* ya cerrado */ }
-    throw fail(`índice ilegible (${file}): ${e.message}; ejecuta "reposynapse build"`);
+    throw fail(`índice ilegible (${file}): ${e.message}; ejecuta: reposynapse build ${path.dirname(path.resolve(outDir))}`);
   }
 }

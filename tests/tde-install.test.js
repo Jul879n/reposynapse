@@ -31,7 +31,7 @@ test('installTde downloads, verifies and unpacks into ~/.tde, and is then found'
   assert.equal(fs.readFileSync(path.join(dir, 'encoder_int8.onnx'), 'utf8'), 'weights');
   assert.ok(fs.statSync(path.join(dir, 'bin', 'tde')).mode & 0o100, 'binary is executable');
   assert.equal(unpacked[0][0], 'tar');
-  assert.equal(tdeClient({ TDE_HOME: path.join(home, '.tde'), REPOSYNAPSE_HOME: tmp() }).model, dir);
+  assert.equal(tdeClient({ TDE_HOME: path.join(home, '.tde'), REPOSYNAPSE_HOME: tmp(), REPOSYNAPSE_TDE: 'local' }).model, dir);
   fs.rmSync(home, { recursive: true, force: true });
 });
 

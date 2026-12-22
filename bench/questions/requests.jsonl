@@ -23,3 +23,16 @@
 {"q": "thanks, that session was really helpful", "set": "new", "expect": []}
 {"q": "ok, sube los cambios con un commit y abre el PR", "set": "new", "expect": []}
 {"q": "no, don't redirect the conversation, just answer yes or no", "set": "new", "expect": []}
+{"q": "strip auth header redirect different host", "set": "agent", "expect": [{"file": "src/requests/sessions.py", "symbol": "should_strip_auth"}, {"file": "src/requests/sessions.py", "symbol": "rebuild_auth"}]}
+{"q": "redirect change method POST GET", "set": "agent", "expect": [{"file": "src/requests/sessions.py", "symbol": "rebuild_method"}]}
+{"q": "follow redirects loop too many max_redirects", "set": "agent", "expect": [{"file": "src/requests/sessions.py", "symbol": "resolve_redirects"}]}
+{"q": "environment proxies CA bundle verify settings", "set": "agent", "expect": [{"file": "src/requests/sessions.py", "symbol": "merge_environment_settings"}]}
+{"q": "mount adapter url prefix", "set": "agent", "expect": [{"file": "src/requests/sessions.py", "symbol": "mount"}, {"file": "src/requests/sessions.py", "symbol": "get_adapter"}]}
+{"q": "urllib3 exception convert ConnectionError Timeout send", "set": "agent", "expect": [{"file": "src/requests/adapters.py", "symbol": "send"}]}
+{"q": "raise error status code 404 500", "set": "agent", "expect": [{"file": "src/requests/models.py", "symbol": "raise_for_status"}]}
+{"q": "response text encoding fallback charset detect", "set": "agent", "expect": [{"file": "src/requests/models.py", "symbol": "text"}, {"file": "src/requests/models.py", "symbol": "apparent_encoding"}]}
+{"q": "digest auth challenge 401 retry", "set": "agent", "expect": [{"file": "src/requests/auth.py", "symbol": "handle_401"}, {"file": "src/requests/auth.py", "symbol": "build_digest_header"}]}
+{"q": "netrc credentials home file auth", "set": "agent", "expect": [{"file": "src/requests/utils.py", "symbol": "get_netrc_auth"}]}
+{"q": "case insensitive dict headers", "set": "agent", "expect": [{"file": "src/requests/structures.py", "symbol": "CaseInsensitiveDict"}]}
+{"q": "cookie conflict duplicate name domain", "set": "agent", "expect": [{"file": "src/requests/cookies.py", "symbol": "_find_no_duplicates"}]}
+{"q": "dispatch hooks response callback", "set": "agent", "expect": [{"file": "src/requests/hooks.py", "symbol": "dispatch_hook"}]}

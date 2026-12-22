@@ -87,11 +87,21 @@ export async function outline(abs, { depth, name = abs, index } = {}) {
   return { file: name, lines: lines.length, total: symbols.length, symbols: shown, text: text.join('\n') };
 }
 
+/** resolveFile(db, root, name) -> the only indexed path ending in `name`, or the list of candidates (none or several). */
+export function resolveFile(db, root, name) {
+  const wanted = String(name).split(path.sep).join('/').replace(/^\.\//, '');
+  const found = db.db.prepare("SELECT DISTINCT file FROM nodes WHERE file <> '' ORDER BY file").all()
+    .map((r) => r.file)
+    .filter((f) => (f === wanted || f.endsWith(`/${wanted}`)) && fs.existsSync(path.join(root, f)));
+  return found.length === 1 ? found[0] : found;
+}
+
 const MAX_SYMBOL_FILE_BYTES = 400_000;
 
-/** Every multi-line symbol of the index with its file lines and doc comment: what search ranks over. */
-export function symbolsOf(db, root) {
-  const rows = db.db.prepare("SELECT label, file, line, end_line FROM nodes WHERE end_line > line AND line IS NOT NULL AND file <> '' ORDER BY file, line").all();
+/** Every multi-line symbol of the index with its file lines and doc comment: what search ranks over.
+ *  `oneLiners` adds the functions written on a single line (`export const f = (x) => …`). */
+export function symbolsOf(db, root, { oneLiners = false } = {}) {
+  const rows = db.db.prepare("SELECT label, file, line, end_line FROM nodes WHERE (end_line > line OR (? AND end_line = line AND label LIKE '%()')) AND line IS NOT NULL AND file <> '' ORDER BY file, line").all(oneLiners ? 1 : 0);
   const files = new Map();
   const symbols = [];
   for (const r of rows) {

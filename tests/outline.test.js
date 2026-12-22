@@ -39,3 +39,27 @@ test('outline desde el índice coincide con el parseo directo', async () => {
     fs.rmSync(out, { recursive: true, force: true });
   }
 });
+
+test('outline resuelve un nombre suelto, lista los ambiguos y avisa si no existe', async () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rsg-outline-')));
+  try {
+    for (const dir of ['a', 'b']) {
+      fs.mkdirSync(path.join(root, dir));
+      fs.writeFileSync(path.join(root, dir, 'same.js'), `export function ${dir}One() {\n  return 1;\n}\n`);
+    }
+    fs.writeFileSync(path.join(root, 'a', 'only.js'), 'export function onlyOne() {\n  return 1;\n}\n');
+    fs.writeFileSync(path.join(root, 'package.json'), '{}');
+    const run = async (file) => {
+      let text = '';
+      const code = await main(['outline', file], { cwd: root, stdout: (s) => { text += s; }, stderr: (s) => { text += s; } });
+      return { code, text };
+    };
+    assert.match((await run('only.js')).text, /a\/only\.js · [\s\S]*onlyOne/);
+    const several = await run('same.js');
+    assert.equal(several.code, EXIT.NOT_FOUND);
+    assert.match(several.text, /varios archivos terminan en same\.js:\n {2}a\/same\.js\n {2}b\/same\.js/);
+    assert.match((await run('nada.js')).text, /no existe nada\.js; prueba reposynapse search/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

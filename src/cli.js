@@ -12,16 +12,25 @@ import { DEFAULT_OUT_DIR } from './out-dir.js';
 
 export const EXIT = { OK: 0, NOT_FOUND: 1, USAGE: 2, LOCKED: 3, NO_GRAPH: 4, REFUSED: 5, INTERNAL: 6, TOO_BIG: 7 };
 
+const HELP = `uso: reposynapse <comando> [opciones]
+  search "<palabras clave>"   busca código; varias consultas: reposynapse search "add to cart | print invoice"
+  symbol <nombre...>          el código de uno o varios símbolos; ej: reposynapse symbol addToCart --refs
+  outline <archivo>           los símbolos de un archivo con sus líneas; ej: reposynapse outline cart.ts
+  path <A> <B>                cómo se conectan dos símbolos; ej: reposynapse path main.ts BaseService
+No hace falta build: el índice se crea y actualiza solo.
+Todos los comandos y opciones: reposynapse help --all`;
+
 const USAGE = `uso: reposynapse <comando> [opciones]
   build [root] [--out DIR] [--force] [--check] [--max-files N] [--workers N] [--no-gitignore] [--include-vendor] [--graph-json] [--json]
+  search "<consulta>" [--budget N] [--out DIR] [--json]   símbolos más probables (varias consultas separadas por |)
   query "<pregunta>" [--dfs] [--budget N] [--depth N] [--out DIR] [--json]
-  outline <archivo> [--depth N] [--json]
-  symbol <nombre> [--file F] [--refs] [--out DIR] [--json]
+  outline <archivo> [--depth N] [--json]   basta el nombre del archivo si es único
+  symbol <nombre...> [--file F] [--refs] [--out DIR] [--json]
   path <A> <B> [--out DIR] [--json]
   explain <X> [--out DIR] [--json]
   report [--out DIR] [--write] [--json]
   html [--out DIR] [--max-nodes N] [--open] [--json]
-  context "<pregunta>" [--hook]   código relevante para una pregunta; --hook lo usa como hook UserPromptSubmit de Claude Code
+  context "<pregunta>" [--hook] [--named-only]   código relevante para una pregunta; --hook lo usa como hook UserPromptSubmit de Claude Code; --named-only adjunta solo lo nombrado; --code, si nada es claro, adjunta las mejores coincidencias con su código
   map                           carpetas y símbolos más conectados (resumen corto)
   impact <símbolo>              quién depende de un símbolo, de forma transitiva
   tests <símbolo>               tests relacionados con un símbolo
@@ -40,9 +49,11 @@ const USAGE = `uso: reposynapse <comando> [opciones]
         [--tde local|<url>|off]                         búsqueda por significado: tde local, un servidor o nada
   doctor                        revisa la instalación
   session --hook                hook SessionStart: mapa del proyecto al abrir una sesión
+  config                        muestra lo configurado
+  config tde off|local|<url>    búsqueda por significado, sin ejecutar setup
   config rerank haiku|off       segunda opinión de un LLM cuando la búsqueda duda (apagado por defecto)
   eval <carpeta|archivo.jsonl>  mide la búsqueda contra preguntas con respuesta conocida, sin LLM
-  mcp                      servidor MCP por stdio (search, outline, symbol, path)
+  mcp                      servidor MCP por stdio (una herramienta: search)
 --out es el directorio de salida (por defecto <root>/.reposynapse), con index.db y la caché.
 outline muestra los símbolos de un archivo con sus líneas; symbol imprime solo el código de uno (--refs: quién lo usa y qué usa).
 Sin --out, query/symbol/path/explain buscan el índice subiendo desde el directorio actual.
@@ -55,7 +66,7 @@ build agrega el directorio de salida al .gitignore del proyecto (si está en un 
 Códigos de salida: 0 ok · 1 sin resultado · 2 uso · 3 build en curso · 4 sin índice · 5 no escribió · 6 interno · 7 proyecto grande.`;
 
 const VALUE_FLAGS = new Set(['--agent', '--tde', '--out', '--budget', '--depth', '--max-files', '--max-nodes', '--workers', '--file', '--threshold']);
-const BOOL_FLAGS = new Set(['--force', '--check', '--json', '--dfs', '--write', '--no-gitignore', '--include-vendor', '--graph-json', '--refs', '--staged', '--hook', '--all', '--undo', '--open', '--help', '-h']);
+const BOOL_FLAGS = new Set(['--force', '--check', '--json', '--dfs', '--write', '--no-gitignore', '--include-vendor', '--graph-json', '--refs', '--staged', '--hook', '--all', '--undo', '--open', '--named-only', '--code', '--help', '-h']);
 
 function parseArgs(argv) {
   const flags = {};
@@ -81,6 +92,9 @@ function usageError(message) {
   e.exitCode = EXIT.USAGE;
   return e;
 }
+
+/** The installed local tde, if any: nothing is downloaded twice. */
+const localTde = async () => (await import('./semantic.js')).tdeClient({ ...process.env, REPOSYNAPSE_TDE: 'local' });
 
 function intFlag(flags, name, def) {
   if (flags[name] === undefined) return def;
@@ -141,6 +155,29 @@ async function indexSignature(dir) {
   }
 }
 
+const formatChecks = (checks) => checks.map((c) => `${c.ok ? '✓' : '✗'} ${c.name}: ${c.detail}`).join('\n');
+
+/** Creates or refreshes the index of `root` before a query, so nobody has to run `build` first. */
+async function ensureIndex(root, io, err) {
+  const [{ openIndex }, { isStale }] = await Promise.all([import('./index-db.js'), import('./fresh.js')]);
+  const outDir = path.join(root, DEFAULT_OUT_DIR);
+  let db = null;
+  try { db = openIndex(outDir); } catch { /* no index yet, or an older schema */ }
+  const existed = db !== null;
+  const stale = isStale(root, db);
+  const vendor = db?.meta.vendor !== '0';
+  db?.close();
+  if (!stale) return;
+  let out = '';
+  const args = ['build', root, '--max-files', '20000', '--json', ...(vendor ? [] : ['--include-vendor'])];
+  const code = await main(args, { ...io, stdout: (s) => { out += s; }, stderr: () => {} });
+  if (code === EXIT.OK) return err(existed ? `índice actualizado (${JSON.parse(out).parsed} archivos)\n` : 'índice creado\n');
+  // Another build running, or one that failed: answer with whatever index there is.
+  if (existed) return;
+  const { error } = JSON.parse(out);
+  throw Object.assign(new Error(error.message), { exitCode: code });
+}
+
 /**
  * main(argv, {pipeline, stdout, stderr, cwd}) -> código de salida (Promise<number>).
  * `pipeline` inyectable ({build}); por defecto se importa ./pipeline.js de forma diferida.
@@ -154,7 +191,7 @@ export async function main(argv, io = {}) {
   try {
     ({ flags, pos } = parseArgs(argv));
   } catch (e) {
-    err(`${e.message}\n${USAGE}\n`);
+    err(`${e.message}; ver reposynapse --help\n`);
     return e.exitCode ?? EXIT.USAGE;
   }
   const [cmd, ...args] = pos;
@@ -164,9 +201,10 @@ export async function main(argv, io = {}) {
     else err(`${message}\n`);
     return code;
   };
-  if (!cmd || flags.help || flags.h) {
-    (cmd || flags.help || flags.h ? out : err)(USAGE + '\n');
-    return cmd || flags.help || flags.h ? EXIT.OK : EXIT.USAGE;
+  if (!cmd || cmd === 'help' || flags.help || flags.h) {
+    const asked = !!(cmd || flags.help || flags.h);
+    (asked ? out : err)(`${flags.all ? USAGE : HELP}\n`);
+    return asked ? EXIT.OK : EXIT.USAGE;
   }
   const emit = (obj, text) => out(json ? JSON.stringify({ ok: true, ...obj }) + '\n' : text.endsWith('\n') ? text : text + '\n');
 
@@ -238,7 +276,7 @@ export async function main(argv, io = {}) {
             // slash commands and automatic harness notices are not user questions
             if (/^\s*(\/|<task-notification>|\[SYSTEM NOTIFICATION|<system-reminder>)/.test(prompt)) return EXIT.OK;
           } else if (!prompt) return fail(EXIT.USAGE, 'context necesita una pregunta');
-          const [{ context }, { openIndex }, { findProjectRoot }] = await Promise.all([import('./context.js'), import('./index-db.js'), import('./root.js')]);
+          const [{ context, searchReport }, { openIndex }, { findProjectRoot }] = await Promise.all([import('./context.js'), import('./index-db.js'), import('./root.js')]);
           const root = findProjectRoot(from);
           const outDir = flags.out ? path.resolve(cwd, flags.out) : path.join(root, DEFAULT_OUT_DIR);
           let memory;
@@ -255,7 +293,15 @@ export async function main(argv, io = {}) {
           const { tdeClient } = await import('./semantic.js');
           const { reranker } = await import('./rerank.js');
           const { record, fileWeights } = await import('./usage.js');
-          const text = await context(db, root, prompt, { seen: memory?.seen, tde: tdeClient(), outDir, rerank: reranker(), weights: fileWeights(outDir), session: hook ? input.session_id : undefined });
+          let text = await context(db, root, prompt, { seen: memory?.seen, tde: tdeClient(), outDir, rerank: reranker(), weights: fileWeights(outDir), session: hook ? input.session_id : undefined, namedOnly: !!flags['named-only'] });
+          // --code: when nothing is clear enough, attach the best matches with their code, so one turn can answer.
+          if (!text && flags.code && prompt.length <= 2000) {
+            const r = await searchReport(db, root, prompt, { tde: tdeClient(), outDir, code: true, strict: true });
+            if (r.found && !memory?.seen?.has(r.text)) {
+              text = r.text;
+              memory?.seen?.add(text);
+            }
+          }
           if (hook && text) record(outDir, { type: 'attach', session: input.session_id, files: [...new Set(text.match(/^[^\s:()]+(?=:L\d)/gm) ?? [])], chars: text.length });
           db.close();
           memory?.save();
@@ -263,7 +309,7 @@ export async function main(argv, io = {}) {
             emit({ command: 'context', text }, text || 'sin contexto relevante');
             return text ? EXIT.OK : EXIT.NOT_FOUND;
           }
-          if (text) out(`Código del proyecto relevante a la pregunta (reposynapse, leído ahora del disco). Si alcanza para responder, responde sin usar herramientas; si falta algo, búscalo.\n\n${text}\n`);
+          if (text) out(`Código del proyecto relevante a la pregunta (reposynapse, leído ahora del disco). Si la respuesta está aquí, responde ya, sin usar herramientas ni verificarla; busca solo lo que falte.\n\n${text}\n`);
           return EXIT.OK;
         } catch (e) {
           if (hook) return EXIT.OK; // un hook nunca debe estorbar: sin índice o con error no adjunta nada
@@ -271,8 +317,23 @@ export async function main(argv, io = {}) {
         }
       }
       case 'config': {
-        const { setRerankMode, MODES } = await import('./rerank.js');
-        if (args.length !== 2 || args[0] !== 'rerank' || !MODES.includes(args[1])) return fail(EXIT.USAGE, `uso: config rerank <${MODES.join('|')}>`);
+        const { setRerankMode, rerankMode, MODES } = await import('./rerank.js');
+        const usage = `uso: config rerank <${MODES.join('|')}> | config tde <off|local|url>`;
+        if (!args.length) {
+          const { readConfig } = await import('./config.js');
+          const tde = process.env.REPOSYNAPSE_TDE || readConfig().tde || 'off';
+          emit({ command: 'config', tde, rerank: rerankMode() }, `tde: ${tde}\nrerank: ${rerankMode()}`);
+          return EXIT.OK;
+        }
+        if (args.length === 2 && args[0] === 'tde') {
+          if (!['off', 'local'].includes(args[1]) && !/^https?:\/\//.test(args[1])) return fail(EXIT.USAGE, usage);
+          const { installTde, setTde } = await import('./tde-install.js');
+          if (args[1] === 'local' && !(await localTde())) await installTde();
+          const file = setTde({ tde: args[1], tdeToken: process.env.REPOSYNAPSE_TDE_TOKEN });
+          emit({ command: 'config', tde: args[1], file }, `tde: ${args[1]} (${file})`);
+          return EXIT.OK;
+        }
+        if (args.length !== 2 || args[0] !== 'rerank' || !MODES.includes(args[1])) return fail(EXIT.USAGE, usage);
         const file = setRerankMode(args[1]);
         emit({ command: 'config', rerank: args[1], file }, `rerank: ${args[1]} (${file})`);
         return EXIT.OK;
@@ -306,17 +367,19 @@ export async function main(argv, io = {}) {
         if (flags.tde && !flags.undo) {
           const { installTde, setTde } = await import('./tde-install.js');
           if (flags.tde !== 'off' && flags.tde !== 'local' && !/^https?:\/\//.test(flags.tde)) throw usageError('--tde espera local, off o la URL de un servidor');
-          if (flags.tde === 'local') r.steps.push(`tde instalado en ${(await installTde()).dir}`);
+          if (flags.tde === 'local' && !(await localTde())) r.steps.push(`tde instalado en ${(await installTde()).dir}`);
           setTde({ tde: flags.tde, tdeToken: process.env.REPOSYNAPSE_TDE_TOKEN });
           r.steps.push(`búsqueda por significado: ${flags.tde}`);
         }
-        emit({ command: 'setup', ...r }, `${r.agent}:\n${r.steps.map((s) => `  ${s}`).join('\n') || '  ya estaba configurado'}\nReinicia el agente para que tome los cambios.`);
+        const checks = flags.undo ? [] : await (await import('./doctor.js')).doctor({ cwd });
+        const text = `${r.agent}:\n${r.steps.map((s) => `  ${s}`).join('\n') || '  ya estaba configurado'}\nReinicia el agente para que tome los cambios.`;
+        emit({ command: 'setup', ...r, checks }, checks.length ? `${text}\n${formatChecks(checks)}` : text);
         return EXIT.OK;
       }
       case 'doctor': {
         const { doctor } = await import('./doctor.js');
         const checks = await doctor({ cwd });
-        emit({ command: 'doctor', checks }, checks.map((c) => `${c.ok ? '✓' : '✗'} ${c.name}: ${c.detail}`).join('\n'));
+        emit({ command: 'doctor', checks }, formatChecks(checks));
         return checks.every((c) => c.ok) ? EXIT.OK : EXIT.NOT_FOUND;
       }
       case 'note': {
@@ -347,7 +410,7 @@ export async function main(argv, io = {}) {
       case 'stats': {
         const [{ summary }, { findProjectRoot }] = await Promise.all([import('./usage.js'), import('./root.js')]);
         const s = summary(path.join(findProjectRoot(cwd), DEFAULT_OUT_DIR));
-        emit({ command: 'stats', ...s }, `adjuntos: ${s.attachments} (promedio ${s.avgChars} caracteres)\nusados después: ${s.used}\narchivos abiertos o editados: ${s.reads}`);
+        emit({ command: 'stats', ...s }, `adjuntos: ${s.attachments} (promedio ${s.avgChars} caracteres)\nusados después: ${s.used}\narchivos abiertos o editados: ${s.reads}\nllamadas: search ${s.calls.search} · symbol ${s.calls.symbol} · outline ${s.calls.outline}`);
         return EXIT.OK;
       }
       case 'triage':
@@ -480,20 +543,56 @@ export async function main(argv, io = {}) {
       }
       case 'outline': {
         if (args.length !== 1) return fail(EXIT.USAGE, 'outline requiere 1 argumento(s)');
-        const { outline } = await import('./outline.js');
-        const r = await outline(path.resolve(cwd, args[0]), { depth: intFlag(flags, 'depth', undefined), name: args[0] });
+        const { outline, resolveFile } = await import('./outline.js');
+        let target = path.resolve(cwd, args[0]);
+        let name = args[0];
+        // An unsupported extension keeps its own error instead of being searched for.
+        if (!fs.existsSync(target) && (await import('./detect.js')).langForFile(path.basename(target))) {
+          const missing = `no existe ${name}; prueba reposynapse search`;
+          let root;
+          try { root = (await import('./root.js')).findProjectRoot(cwd); } catch { return fail(EXIT.NOT_FOUND, missing); }
+          await ensureIndex(root, io, err);
+          const db = (await import('./index-db.js')).openIndex(path.join(root, DEFAULT_OUT_DIR));
+          const found = resolveFile(db, root, name);
+          db.close();
+          if (Array.isArray(found)) return fail(EXIT.NOT_FOUND, found.length ? `varios archivos terminan en ${name}:\n  ${found.join('\n  ')}` : missing);
+          target = path.join(root, found);
+          name = found;
+        }
+        try {
+          const root = (await import('./root.js')).findProjectRoot(path.dirname(target));
+          (await import('./usage.js')).countCall(path.join(root, DEFAULT_OUT_DIR), 'outline');
+        } catch { /* a loose file outside any project */ }
+        const r = await outline(target, { depth: intFlag(flags, 'depth', undefined), name });
         emit({ command: 'outline', ...r }, r.text);
         return EXIT.OK;
       }
       case 'symbol': {
-        if (args.length !== 1) return fail(EXIT.USAGE, 'symbol requiere 1 argumento(s)');
-        const [{ openIndex }, { symbol }, { findProjectRoot }] = await Promise.all([import('./index-db.js'), import('./symbol.js'), import('./root.js')]);
+        if (!args.length) return fail(EXIT.USAGE, 'symbol requiere al menos 1 nombre');
+        const [{ openIndex }, { symbolsReport }, { findProjectRoot }] = await Promise.all([import('./index-db.js'), import('./symbol.js'), import('./root.js')]);
         let root = flags.out ? null : findProjectRoot(cwd);
+        if (root) await ensureIndex(root, io, err);
         const db = openIndex(flags.out ? path.resolve(cwd, flags.out) : path.join(root, DEFAULT_OUT_DIR));
         root ??= db.meta.root;
-        const r = await symbol(db, root, args[0], { file: flags.file, refs: !!flags.refs });
+        const r = await symbolsReport(db, root, args.join(',').split(','), { file: flags.file, refs: !!flags.refs });
         db.close();
-        emit({ command: 'symbol', name: args[0], ...r }, r.text);
+        (await import('./usage.js')).countCall(flags.out ? path.resolve(cwd, flags.out) : path.join(root, DEFAULT_OUT_DIR), 'symbol');
+        emit({ command: 'symbol', ...(r.results.length === 1 ? r.results[0] : { results: r.results }) }, r.text);
+        return r.found ? EXIT.OK : EXIT.NOT_FOUND;
+      }
+      case 'search': {
+        if (args.length !== 1) return fail(EXIT.USAGE, 'search requiere 1 argumento(s)');
+        const budget = intFlag(flags, 'budget', undefined);
+        const [{ openIndex }, { searchReport }, { findProjectRoot }, { tdeClient }] = await Promise.all([import('./index-db.js'), import('./context.js'), import('./root.js'), import('./semantic.js')]);
+        let root = flags.out ? null : findProjectRoot(cwd);
+        if (root) await ensureIndex(root, io, err);
+        const outDir = flags.out ? path.resolve(cwd, flags.out) : path.join(root, DEFAULT_OUT_DIR);
+        const db = openIndex(outDir);
+        root ??= db.meta.root;
+        const r = await searchReport(db, root, args[0], { tde: tdeClient(), outDir, budget, code: true });
+        db.close();
+        (await import('./usage.js')).countCall(outDir, 'search');
+        emit({ command: 'search', query: args[0], ...r }, r.text);
         return r.found ? EXIT.OK : EXIT.NOT_FOUND;
       }
       case 'query':
@@ -507,6 +606,7 @@ export async function main(argv, io = {}) {
         const outDir = flags.out
           ? path.resolve(cwd, flags.out)
           : path.join(cmd === 'report' ? cwd : (await import('./root.js')).findProjectRoot(cwd), DEFAULT_OUT_DIR);
+        if (!flags.out && cmd !== 'report') await ensureIndex(path.dirname(outDir), io, err);
         const { openIndex } = await import('./index-db.js');
         let G = openIndex(outDir);
         if (cmd === 'report') {
@@ -555,7 +655,7 @@ export async function main(argv, io = {}) {
         return EXIT.OK;
       }
       default:
-        return fail(EXIT.USAGE, `comando desconocido: ${cmd}\n${USAGE}`);
+        return fail(EXIT.USAGE, `comando desconocido: ${cmd}; ver reposynapse --help`);
     }
   } catch (e) {
     if (e.exitCode === EXIT.TOO_BIG) {

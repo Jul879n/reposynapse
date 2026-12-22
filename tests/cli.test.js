@@ -40,6 +40,13 @@ test('uso: sin comando -> 2; --help -> 0; comando desconocido -> 2', async () =>
   assert.equal(await main(['--help'], c.io), EXIT.OK);
   c = capture();
   assert.equal(await main(['frobnicar'], c.io), EXIT.USAGE);
+  assert.equal(c.buf.err, 'comando desconocido: frobnicar; ver reposynapse --help\n');
+  c = capture();
+  assert.equal(await main(['help'], c.io), EXIT.OK);
+  assert.ok(c.buf.out.split('\n').length <= 15);
+  c = capture();
+  assert.equal(await main(['help', '--all'], c.io), EXIT.OK);
+  assert.match(c.buf.out, /Códigos de salida/);
   c = capture();
   assert.equal(await main(['query', 'x', '--budget', 'abc'], c.io), EXIT.USAGE);
 });
@@ -107,6 +114,24 @@ test('query/path/explain/report sobre un index.db generado', async () => {
   const c = capture();
   assert.equal(await main(['query', 'inexistentexyz', '--out', out], c.io), EXIT.NOT_FOUND);
   assert.match(c.buf.out, /No matching nodes found/);
+});
+
+test('sin preparar: search crea el índice y symbol ve lo agregado sin build', async () => {
+  const root = fs.realpathSync(tmp());
+  fs.writeFileSync(path.join(root, 'package.json'), '{}');
+  fs.writeFileSync(path.join(root, 'cart.js'), 'export function addToCart(item) {\n  return [item];\n}\n');
+  let c = capture();
+  assert.equal(await main(['search', 'add cart'], { ...c.io, cwd: root }), EXIT.OK);
+  assert.match(c.buf.err, /índice creado/);
+  assert.match(c.buf.out, /addToCart/);
+  assert.ok(fs.existsSync(path.join(root, '.reposynapse', 'index.db')));
+  fs.writeFileSync(path.join(root, 'total.js'), 'export function cartTotal(items) {\n  return items.length;\n}\n');
+  c = capture();
+  assert.equal(await main(['symbol', 'cartTotal'], { ...c.io, cwd: root }), EXIT.OK);
+  assert.match(c.buf.err, /índice actualizado/);
+  c = capture();
+  await main(['stats'], { ...c.io, cwd: root });
+  assert.match(c.buf.out, /llamadas: search 1 · symbol 1 · outline 0/);
 });
 
 test('index.db ausente -> 4', async () => {
