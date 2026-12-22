@@ -2,6 +2,7 @@
 // Las gramáticas se cargan solo bajo demanda (initParser(langs)). Cachea Language y Parser por lenguaje.
 import fs from 'node:fs';
 import zlib from 'node:zlib';
+import v8 from 'node:v8';
 
 const br = (rel) => zlib.brotliDecompressSync(fs.readFileSync(new URL(rel, import.meta.url)));
 
@@ -53,6 +54,11 @@ export const LANGS = Object.freeze(Object.keys(GRAMMAR_FILE));
 /** Inicializa el runtime wasm y carga solo las gramáticas `langs` (por defecto las 5; idempotente). */
 export async function initParser(langs = LANGS) {
   runtime ??= (async () => {
+    // Node 24+: V8's optimizing wasm compiler runs out of memory on these grammars and aborts the process, which
+    // cannot be caught. Both flags are needed to keep it on the baseline compiler; set before anything is compiled.
+    if (Number(process.versions.node.split('.')[0]) >= 24) {
+      for (const flag of ['--no-wasm-tier-up', '--no-wasm-dynamic-tiering']) v8.setFlagsFromString(flag);
+    }
     const m = await import('../vendor/web-tree-sitter/tree-sitter.js');
     ({ Parser, Language } = m);
     patchNode(m.Node);
