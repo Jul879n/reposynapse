@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { DEFAULT_OUT_DIR } from './out-dir.js';
 
-const MARKERS = ['.git', 'package.json', 'composer.json', 'pyproject.toml'];
+const MARKERS = ['.git', 'package.json', 'composer.json', 'pyproject.toml', 'Cargo.toml', 'go.mod'];
 
 /** findProjectRoot(start): el ancestro con índice y, si no hay, el primero con un marcador. REPOSYNAPSE_ROOT lo fija. */
 export function findProjectRoot(start) {
@@ -17,6 +17,6 @@ export function findProjectRoot(start) {
   if (!fixed) for (let cur = real(start); allowed(cur); cur = path.dirname(cur)) chain.push(cur);
   const root = chain.find((d) => fs.existsSync(path.join(d, DEFAULT_OUT_DIR, 'index.db')))
     ?? chain.find((d) => MARKERS.some((m) => fs.existsSync(path.join(d, m))));
-  if (!root) throw Object.assign(new Error(`sin raíz de proyecto desde ${fixed ?? start}`), { exitCode: 2 });
+  if (!root) throw Object.assign(new Error(`sin raíz de proyecto desde ${fixed ?? start}; indica la carpeta: reposynapse build <ruta>`), { exitCode: 2 });
   return root;
 }

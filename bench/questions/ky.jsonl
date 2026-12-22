@@ -23,3 +23,13 @@
 {"q": "genial, gracias por la respuesta", "set": "new", "expect": []}
 {"q": "ok retry that last commit and push it", "set": "new", "expect": []}
 {"q": "sin timeout, tómate el tiempo que necesites", "set": "new", "expect": []}
+{"q": "should retry error calculate retry delay", "set": "agent", "expect": [{"file": "source/core/Ky.ts", "symbol": "#calculateRetryDelay"}]}
+{"q": "retry-after header delay 429", "set": "agent", "expect": [{"file": "source/core/retry-timing.ts", "symbol": "getRetryTimingHeader"}, {"file": "source/core/retry-timing.ts", "symbol": "calculateRetryTimingDelay"}]}
+{"q": "normalize retry options number limit", "set": "agent", "expect": [{"file": "source/utils/normalize.ts", "symbol": "normalizeRetryOptions"}]}
+{"q": "timeout abort controller", "set": "agent", "expect": [{"file": "source/utils/timeout.ts", "symbol": "timeout"}]}
+{"q": "delay abort signal", "set": "agent", "expect": [{"file": "source/utils/delay.ts", "symbol": "delay"}]}
+{"q": "is network error TypeError message", "set": "agent", "expect": [{"file": "source/utils/is-network-error.ts", "symbol": "isRawNetworkError"}]}
+{"q": "replace option merge hooks extend", "set": "agent", "expect": [{"file": "source/utils/merge.ts", "symbol": "replaceOption"}]}
+{"q": "create instance http methods extend shortcut", "set": "agent", "expect": [{"file": "source/index.ts", "symbol": "createInstance"}]}
+{"q": "beforeError hook error", "set": "agent", "expect": [{"file": "source/core/Ky.ts", "symbol": "#throwProcessedError"}]}
+{"q": "find unknown options fetch", "set": "agent", "expect": [{"file": "source/utils/options.ts", "symbol": "findUnknownOptions"}]}

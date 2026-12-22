@@ -40,7 +40,45 @@ test('symbol recalcula el rango si el archivo cambió después del build', async
   fs.writeFileSync(file, `// nueva\n// nueva\n${fs.readFileSync(file, 'utf8')}`);
   fs.utimesSync(file, new Date(), new Date(Date.now() + 5000));
   const r = await run('symbol', 'load', '--file', 'service.ts');
-  assert.ok(r.out.startsWith('src/service.ts:L12-15\n  load(id: string)'));
+  assert.match(r.out, /^índice actualizado \(\d+ archivos\)\nsrc\/service\.ts:L12-15\n  load\(id: string\)/);
+});
+
+test('symbol acepta varios nombres, separados por espacio o coma', async () => {
+  for (const args of [['load', 'Service'], ['load,Service']]) {
+    const r = await run('symbol', ...args);
+    assert.equal(r.code, EXIT.OK);
+    assert.match(r.out, /load\(id: string\)[\s\S]*class Service/);
+  }
+  assert.equal(JSON.parse((await run('symbol', 'load', 'Service', '--json')).out).results.length, 2);
+});
+
+test('con varias definiciones: la única fuera de tests se muestra; pocas y cortas se muestran todas', async () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rsg-symbol-')));
+  const def = (name, body) => `export function ${name}() {\n  return '${body}';\n}\n`;
+  fs.mkdirSync(path.join(dir, 'tests'));
+  fs.writeFileSync(path.join(dir, 'package.json'), '{}');
+  fs.writeFileSync(path.join(dir, 'a.js'), `${def('solo', 'real')}${def('dos', 'a')}solo();\n`);
+  fs.writeFileSync(path.join(dir, 'b.js'), def('dos', 'b'));
+  fs.writeFileSync(path.join(dir, 'tests/c.js'), def('solo', 'falso'));
+  let out = '';
+  const io = { cwd: dir, stdout: (s) => { out += s; }, stderr: () => {} };
+  await main(['symbol', 'solo', '--refs'], io);
+  assert.match(out, /return 'real'[\s\S]*otras definiciones: tests\/c\.js:L1 solo\(\)/);
+  assert.match(out, /usos \(hay 2 definiciones con este nombre; pueden mezclarse\):/);
+  out = '';
+  await main(['symbol', 'dos'], io);
+  assert.match(out, /return 'a'[\s\S]*return 'b'/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('sin coincidencias ni parecidos, symbol ofrece lo que encuentra search', async () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rsg-symbol-')));
+  fs.writeFileSync(path.join(dir, 'package.json'), '{}');
+  fs.writeFileSync(path.join(dir, 'a.js'), '// Adds an item to the shopping basket.\nexport function push(item) {\n  return [item];\n}\n');
+  let out = '';
+  assert.equal(await main(['symbol', 'shoppingBasket'], { cwd: dir, stdout: (s) => { out += s; }, stderr: () => {} }), EXIT.NOT_FOUND);
+  assert.match(out, /sin símbolo 'shoppingBasket'\nq: shoppingBasket\na\.js\n {2}L2-4 push\(\)/);
+  fs.rmSync(dir, { recursive: true, force: true });
 });
 
 test('findProjectRoot nunca devuelve $HOME ni /', () => {

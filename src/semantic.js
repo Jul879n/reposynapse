@@ -1,6 +1,6 @@
 // Optional meaning-based layer on top of keyword search, using a tde server (typed-decision-engine) for embeddings.
-// A configured remote server is the only place code is sent; without one, a locally installed tde is used;
-// without either, everything here returns nothing and keyword search works alone.
+// Off unless the user configures it: `local` runs the installed model and nothing leaves the machine; a URL is the
+// only place code is sent. Otherwise everything here returns nothing and keyword search works alone.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -18,20 +18,15 @@ const QUERY_TIMEOUT_MS = 1500; // a prompt hook cannot wait longer
 const MAX_QUERY_CHARS = 500;
 const PROBE = 'reposynapse model fingerprint';
 
-/** tdeClient(env) -> {url, token, bin?, model?} | null */
+/** tdeClient(env) -> {url, token, bin?, model?} | null. Off unless the user chose it (`reposynapse config tde`). */
 export function tdeClient(env = process.env) {
-  const saved = readConfig(env); // `reposynapse setup --tde`
+  const saved = readConfig(env);
   const own = env.REPOSYNAPSE_TDE ?? saved.tde;
-  if (own === 'off') return null;
-  const clean = (url) => String(url).replace(/\/+$/, '');
-  const localOnly = own === 'local';
-  if (own && !localOnly) return { url: clean(own), token: env.REPOSYNAPSE_TDE_TOKEN ?? saved.tdeToken ?? '' };
+  if (!own || own === 'off') return null;
+  if (own !== 'local') return { url: String(own).replace(/\/+$/, ''), token: env.REPOSYNAPSE_TDE_TOKEN ?? saved.tdeToken ?? '' };
   const home = env.TDE_HOME ?? path.join(os.homedir(), '.tde');
   let config = {};
-  try { config = JSON.parse(fs.readFileSync(path.join(home, 'config.json'), 'utf8')); } catch { /* not configured */ }
-  const url = localOnly ? '' : env.TDE_URL || config.url;
-  if (url === 'off') return null;
-  if (url) return { url: clean(url), token: env.TDE_TOKEN || config.token || '' };
+  try { config = JSON.parse(fs.readFileSync(path.join(home, 'config.json'), 'utf8')); } catch { /* default port */ }
   let models = [];
   try { models = fs.readdirSync(path.join(home, 'models')); } catch { return null; }
   for (const name of models) {

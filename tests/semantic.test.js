@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { build } from '../src/pipeline.js';
 import { openIndex } from '../src/index-db.js';
-import { bestMatches, context, locate } from '../src/context.js';
+import { searchReport, context, locate } from '../src/context.js';
 import { tdeClient, indexVectors, symbolText } from '../src/semantic.js';
 
 // Fake tde: one dimension per concept, so synonyms in two languages land together.
@@ -44,7 +44,8 @@ test('tdeClient: env wins, "off" disables, a configured url never falls back', (
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rsg-tde-'));
   assert.equal(tdeClient({ TDE_HOME: home, REPOSYNAPSE_HOME: home }), null, 'nothing installed');
   fs.writeFileSync(path.join(home, 'config.json'), JSON.stringify({ url: 'https://vps.example', token: 'k' }));
-  assert.deepEqual(tdeClient({ TDE_HOME: home }), { url: 'https://vps.example', token: 'k' });
+  assert.equal(tdeClient({ TDE_HOME: home, REPOSYNAPSE_HOME: home }), null, 'the url of tde itself is not an opt-in');
+  assert.equal(tdeClient({ TDE_HOME: home, REPOSYNAPSE_HOME: home, REPOSYNAPSE_TDE: 'local' }), null, 'local without a model');
   fs.rmSync(home, { recursive: true, force: true });
 });
 
@@ -94,7 +95,7 @@ test('an unreachable tde falls back to keywords silently', async () => {
   }
 });
 
-test('search lists the best matches by words and meaning, only when meaning is available', async () => {
+test('search finds a symbol by meaning once vectors exist', async () => {
   const root = project();
   const tde = await fakeTde();
   try {
@@ -102,11 +103,10 @@ test('search lists the best matches by words and meaning, only when meaning is a
     const outDir = path.join(root, '.reposynapse');
     const db = openIndex(outDir);
     const client = { url: tde.url, token: '' };
-    const question = '¿cuál es el tope para ser un concentrador?';
-    assert.equal(await bestMatches(db, root, question), '');
-    assert.equal(await bestMatches(db, root, question, { tde: client, outDir }), '', 'no vectors yet');
+    const question = 'hub threshold';
+    assert.equal((await searchReport(db, root, question)).matches[0].label, 'hubThreshold()');
     await indexVectors(db, root, outDir, client);
-    assert.match(await bestMatches(db, root, question, { tde: client, outDir }), /^[^\n]+\n {2}graph\.js:L1-3 hubThreshold\(\)/);
+    assert.match((await searchReport(db, root, question, { tde: client, outDir })).text, /graph\.js\n {2}L1-3 hubThreshold\(\)/);
     db.close();
   } finally {
     tde.server.close();

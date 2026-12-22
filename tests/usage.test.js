@@ -26,7 +26,7 @@ test('stats say how often an attached file was used afterwards', () => {
     record(dir, { type: 'use', session: 's1', file: 'b.js' });
     record(dir, { type: 'attach', session: 's2', files: ['c.js'], chars: 500 });
     record(dir, { type: 'use', session: 's2', file: 'z.js' });
-    assert.deepEqual(summary(dir), { attachments: 2, used: 1, avgChars: 750, reads: 2 });
+    assert.deepEqual(summary(dir), { calls: { search: 0, symbol: 0, outline: 0 }, attachments: 2, used: 1, avgChars: 750, reads: 2 });
     assert.ok(fileWeights(dir).get('b.js') > 1);
     assert.ok(fileWeights(dir).get('b.js') <= 1.3);
   } finally {
@@ -43,7 +43,7 @@ test('hooks record attachments and edits, and an edit refreshes the index', asyn
     const file = path.join(root, 'cart.js');
     fs.appendFileSync(file, '\nexport function emptyCart() {\n  return null;\n}\n');
     assert.equal(run(['note', '--hook'], { tool_name: 'Edit', tool_input: { file_path: file }, cwd: root, session_id: 'abc' }), '');
-    assert.deepEqual(summary(outDir), { attachments: 1, used: 1, avgChars: summary(outDir).avgChars, reads: 1 });
+    assert.deepEqual(summary(outDir), { calls: { search: 0, symbol: 0, outline: 0 }, attachments: 1, used: 1, avgChars: summary(outDir).avgChars, reads: 1 });
     const db = openIndex(outDir);
     assert.ok(db.db.prepare("SELECT 1 FROM nodes WHERE label = 'emptyCart()'").get());
     db.close();

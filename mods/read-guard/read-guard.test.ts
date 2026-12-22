@@ -112,17 +112,17 @@ test('cat de código corto, de otros archivos, con redirección o heredoc pasa',
 test('el primer grep o rg de código por Bash se rechaza y el siguiente pasa', async ($, on) => {
   const e = falsoBash(on)
   const r = await $.tool.call({ tool: 'Bash', command: 'cd /p && grep -rn "cart" src' })
-  expect(r.deny).toContain('reposynapse query')
+  expect(r.deny).toContain('reposynapse search')
   await $.tool.call({ tool: 'Bash', command: 'rg cart' })
   expect(e.corridas).toBe(1)
 })
 
 test('grep que filtra una salida, un log o dependencias pasa', async ($, on) => {
   const e = falsoBash(on)
-  for (const command of ['npm test | grep fail', 'grep error app.log', 'grep -rn x node_modules/a', 'rg x /otro/lado', 'git status']) {
+  for (const command of ['npm test | grep fail', 'grep error app.log', 'grep -rn x node_modules/a', 'rg x /otro/lado', 'grep -rn x ~/otro', 'grep -rn x $HOME/otro', 'git status']) {
     await $.tool.call({ tool: 'Bash', command })
   }
-  expect(e.corridas).toBe(5)
+  expect(e.corridas).toBe(7)
 })
 
 test('si ya se usó reposynapse, Grep y grep pasan sin rechazo; un pedido nuevo vuelve a exigirlo', async ($, on) => {
@@ -134,7 +134,7 @@ test('si ya se usó reposynapse, Grep y grep pasan sin rechazo; un pedido nuevo 
   expect(e.corridas).toBe(1)
   await $.prompt.submit({ text: 'otra pregunta' } as any)
   const r = await $.tool.call({ tool: 'Bash', command: 'rg cart' })
-  expect(r.deny).toContain('reposynapse query')
+  expect(r.deny).toContain('reposynapse search')
 })
 
 test('usar la CLI de reposynapse también cuenta', async ($, on) => {
@@ -142,4 +142,21 @@ test('usar la CLI de reposynapse también cuenta', async ($, on) => {
   await $.tool.call({ tool: 'Bash', command: 'reposynapse query "cart"' })
   await $.tool.call({ tool: 'Bash', command: 'grep -rn cart src' })
   expect(e.corridas).toBe(2)
+})
+
+test('cada agente debe usar el índice: lo que usó otro no cuenta', async ($, on) => {
+  const e = falsoBash(on)
+  await $.tool.call({ tool: 'Bash', command: 'reposynapse search "cart"' })
+  const r = await $.tool.call({ tool: 'Bash', command: 'grep -rn cart src', agentId: 'sub-1' } as any)
+  expect(r.deny).toContain('reposynapse search')
+  expect(e.corridas).toBe(1)
+})
+
+test('Go, Rust, Swift, Java y C# también son código', async ($, on) => {
+  const e = falsoBash(on)
+  for (const command of ['cat src/a.rs', 'cat a.go', 'cat A.swift', 'cat A.java', 'cat A.cs']) {
+    const r = await $.tool.call({ tool: 'Bash', command })
+    expect(r.deny).toContain('reposynapse outline')
+  }
+  expect(e.corridas).toBe(0)
 })

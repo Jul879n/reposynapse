@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -88,8 +89,30 @@ test('doctor flags hooks that point to missing scripts', async () => {
     const hooks = checks.find((c) => c.name === 'hooks');
     assert.equal(hooks.ok, false);
     assert.match(hooks.detail, /gone\.sh/);
-    assert.equal(checks.find((c) => c.name === 'tde').ok, true, 'tde is optional');
+    assert.equal(checks.find((c) => c.name === 'tde').ok, true);
   } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('doctor flags a read-guard mod that differs from the packaged one', async () => {
+  const home = tmp();
+  const mod = path.join(home, 'mods', 'read-guard');
+  fs.mkdirSync(path.join(mod, 'hooks'), { recursive: true });
+  fs.writeFileSync(path.join(mod, 'hooks', 'register.ts'), '// old');
+  fs.mkdirSync(path.join(home, '.claude'));
+  fs.writeFileSync(path.join(home, '.claude', 'settings.json'), JSON.stringify({ env: { CLAUDE_CODE_PLUGIN_DIRS: mod }, hooks: { UserPromptSubmit: [{ hooks: [{ type: 'command', command: 'reposynapse context --hook --named-only' }] }] } }));
+  const server = http.createServer((req, res) => res.end('{}'));
+  await new Promise((resolve) => server.listen(0, '0.0.0.0', resolve));
+  const env = { REPOSYNAPSE_TDE: `http://0.0.0.0:${server.address().port}`, REPOSYNAPSE_HOME: home };
+  try {
+    const byName = Object.fromEntries((await doctor({ home, cwd: home, env })).map((c) => [c.name, c]));
+    assert.equal(byName.mod.ok, false);
+    assert.ok(byName.mod.detail.includes(mod));
+    assert.match(byName.hook.detail, /--named-only/);
+    assert.match(byName.tde.detail, /envía nombres, firmas, comentarios y preguntas/);
+  } finally {
+    server.close();
     fs.rmSync(home, { recursive: true, force: true });
   }
 });
